@@ -1,0 +1,205 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123b50">
+<title>مدیریت فروشگاه رحمانی</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f7;color:#18313d;font-family:Tahoma,Arial,sans-serif}
+header{background:#123b50;color:white;padding:22px 18px;border-radius:0 0 22px 22px}
+header h2{margin:0 0 8px}
+header p{margin:0;color:#d3e5eb;font-size:13px}
+main{max-width:650px;margin:auto;padding:16px}
+.card{background:white;padding:16px;border-radius:16px;margin-bottom:14px;box-shadow:0 2px 10px #18313d0c}
+h3{margin:0 0 14px;font-size:17px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#eaf3f5;padding:13px;border-radius:12px}
+.stat small{color:#536a75}
+.stat strong{display:block;font-size:21px;margin-top:8px}
+input,select,button{font:inherit;width:100%;padding:12px;border-radius:10px}
+input,select{border:1px solid #cbd7dc;margin:5px 0 12px;background:white}
+button{border:0;background:#087e70;color:white;font-weight:bold;cursor:pointer}
+button.secondary{background:#e5eef1;color:#173c4b}
+button.danger{background:#fbe9e7;color:#a32e25;width:auto;padding:8px 12px}
+.product{border:1px solid #e0e8eb;border-radius:12px;padding:12px;margin:9px 0}
+.product-top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.product p{font-size:13px;color:#536a75;margin:9px 0 0}
+.low{color:#b45a00;font-weight:bold}
+.empty{text-align:center;color:#70838b;padding:20px}
+footer{text-align:center;color:#71838b;font-size:12px;padding:15px}
+</style>
+</head>
+<body>
+<header>
+<h2>فروشگاه رحمانی</h2>
+<p>سیستم مدیریت کالا و موجودی</p>
+</header>
+<main>
+<section class="card">
+<h3>خلاصه فروشگاه</h3>
+<div class="stats">
+<div class="stat"><small>تعداد کالاهای فعال</small><strong id="count">۰</strong></div>
+<div class="stat"><small>ارزش تقریبی موجودی</small><strong id="value">۰</strong></div>
+</div>
+</section>
+
+<section class="card">
+<h3>افزودن کالای جدید</h3>
+<form id="productForm">
+<label>نام کالا</label>
+<input id="name" required placeholder="مثلاً لیوان کاغذی">
+<label>واحد شمارش</label>
+<select id="unit">
+<option>عدد</option><option>بسته</option><option>کارتن</option>
+<option>کیلوگرام</option><option>متر</option><option>دانه</option>
+</select>
+<label>قیمت خرید هر واحد (افغانی)</label>
+<input id="buy" type="number" min="0" step="any" required>
+<label>قیمت فروش هر واحد (افغانی)</label>
+<input id="sell" type="number" min="0" step="any" required>
+<label>موجودی فعلی</label>
+<input id="stock" type="number" min="0" step="any" required>
+<label>حد هشدار کمبود</label>
+<input id="minimum" type="number" min="0" step="any" value="5" required>
+<button type="submit">ثبت کالا</button>
+</form>
+</section>
+
+<section class="card">
+<h3>فهرست کالاها</h3>
+<div id="products" class="empty">در حال بارگذاری...</div>
+</section>
+<footer>اطلاعات این نسخه در حافظهٔ همین دستگاه ذخیره می‌شود.</footer>
+</main>
+<script>
+const DB_NAME = "RahmaniStoreDB";
+let db;
+
+function openDB(){
+ return new Promise((resolve,reject)=>{
+  const request=indexedDB.open(DB_NAME,1);
+  request.onupgradeneeded=()=>{
+   const database=request.result;
+   if(!database.objectStoreNames.contains("products")){
+    database.createObjectStore("products",{keyPath:"id",autoIncrement:true});
+   }
+  };
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+ });
+}
+
+function allProducts(){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction("products","readonly");
+  const req=tx.objectStore("products").getAll();
+  req.onsuccess=()=>resolve(req.result);
+  req.onerror=()=>reject(req.error);
+ });
+}
+
+function saveProduct(product){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction("products","readwrite");
+  tx.objectStore("products").add(product);
+  tx.oncomplete=resolve;
+  tx.onerror=()=>reject(tx.error);
+ });
+}
+
+function updateProduct(product){
+ return new Promise((resolve,reject)=>{
+  const tx=db.transaction("products","readwrite");
+  tx.objectStore("products").put(product);
+  tx.oncomplete=resolve;
+  tx.onerror=()=>reject(tx.error);
+ });
+}
+
+function money(n){
+ return new Intl.NumberFormat("fa-AF").format(n||0)+" افغانی";
+}
+
+async function render(){
+ const items=await allProducts();
+ const active=items.filter(p=>p.active!==false);
+ document.getElementById("count").textContent=
+  new Intl.NumberFormat("fa-AF").format(active.length);
+ const total=active.reduce((s,p)=>s+(p.stock*p.buy),0);
+ document.getElementById("value").textContent=money(total);
+ const box=document.getElementById("products");
+ if(!active.length){
+  box.className="empty";
+  box.textContent="هنوز کالایی ثبت نشده است.";
+  return;
+ }
+ box.className="";
+ box.innerHTML="";
+ active.forEach(p=>{
+  const div=document.createElement("div");
+  div.className="product";
+  const top=document.createElement("div");
+  top.className="product-top";
+  const title=document.createElement("strong");
+  title.textContent=p.name;
+  const btn=document.createElement("button");
+  btn.className="danger";
+  btn.textContent="غیرفعال‌کردن";
+  btn.onclick=async()=>{
+   if(confirm("این کالا از فهرست فعال خارج شود؟ تاریخچه آن حفظ می‌شود.")){
+    p.active=false;
+    await updateProduct(p);
+    render();
+   }
+  };
+  top.append(title,btn);
+  const info=document.createElement("p");
+  info.textContent="موجودی: "+p.stock+" "+p.unit+
+   " | خرید: "+money(p.buy)+" | فروش: "+money(p.sell);
+  const warning=document.createElement("p");
+  warning.className=p.stock<=p.minimum?"low":"";
+  warning.textContent=p.stock<=p.minimum?
+   "هشدار: موجودی به حد کمبود رسیده است.":"وضعیت موجودی مناسب است.";
+  div.append(top,info,warning);
+  box.append(div);
+ });
+}
+
+document.getElementById("productForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const product={
+  name:document.getElementById("name").value.trim(),
+  unit:document.getElementById("unit").value,
+  buy:Number(document.getElementById("buy").value),
+  sell:Number(document.getElementById("sell").value),
+  stock:Number(document.getElementById("stock").value),
+  minimum:Number(document.getElementById("minimum").value),
+  active:true,
+  createdAt:new Date().toISOString()
+ };
+ if(!product.name){alert("نام کالا را وارد کن.");return;}
+ if(product.buy<0||product.sell<0||product.stock<0||product.minimum<0){
+  alert("مقادیر نمی‌توانند منفی باشند.");return;
+ }
+ await saveProduct(product);
+ e.target.reset();
+ document.getElementById("minimum").value=5;
+ await render();
+ alert("کالا با موفقیت ثبت شد.");
+});
+
+(async()=>{
+ try{
+  db=await openDB();
+  await render();
+ }catch(err){
+  document.getElementById("products").textContent=
+   "خطا در بازکردن حافظه برنامه. صفحه را دوباره بارگذاری کن.";
+ }
+})();
+</script>
+</body>
+</html>
