@@ -1,0 +1,13 @@
+
+{
+  "name": "مدیریت فروشگاه رحمانی",
+  "short_name": "رحمانی",
+  "description": "اپلیکیشن مدیریت موجودی، خرید و فروش فروشگاه رحمانی",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f7",
+  "theme_color": "#123b50"
+}
