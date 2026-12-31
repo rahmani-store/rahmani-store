@@ -5,6 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#123b50">
+ <link rel="manifest" href="./manifest.json">
 <title>مدیریت فروشگاه رحمانی</title>
 <style>
 *{box-sizing:border-box}
@@ -201,5 +202,15 @@ document.getElementById("productForm").addEventListener("submit",async e=>{
  }
 })();
 </script>
+ <script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js")
+      .catch(error => console.error(
+        "Service Worker registration failed:", error
+      ));
+  });
+}
+ </script>
 </body>
 </html>
