@@ -19,6 +19,7 @@
   function localDateValue() {
     const now = new Date();
     const offset = now.getTimezoneOffset() * 60000;
+
     return new Date(now.getTime() - offset)
       .toISOString()
       .slice(0, 10);
@@ -54,7 +55,8 @@
 
       <p class="notice">
         هر فاکتور می‌تواند چند کالا داشته باشد.
-        موجودی و بهای تمام‌شده به‌صورت خودکار با روش FIFO محاسبه می‌شود.
+        موجودی و بهای تمام‌شده با روش FIFO محاسبه می‌شود.
+        شماره فاکتور نیز به‌صورت خودکار تولید می‌شود.
       </p>
 
       <div class="actions">
@@ -81,7 +83,7 @@
           <input
             id="purchaseInvoice"
             maxlength="60"
-            placeholder="مثلاً P-001"
+            placeholder="خالی بگذار تا خودکار ساخته شود"
           >
 
           <div id="purchaseRows"></div>
@@ -94,9 +96,7 @@
             افزودن کالا به فاکتور
           </button>
 
-          <label for="purchaseNote">
-            یادداشت (اختیاری)
-          </label>
+          <label for="purchaseNote">یادداشت (اختیاری)</label>
 
           <input
             id="purchaseNote"
@@ -126,7 +126,7 @@
           <input
             id="saleInvoice"
             maxlength="60"
-            placeholder="مثلاً S-001"
+            placeholder="خالی بگذار تا خودکار ساخته شود"
           >
 
           <div id="saleRows"></div>
@@ -151,9 +151,7 @@
             value="0"
           >
 
-          <label for="saleNote">
-            یادداشت (اختیاری)
-          </label>
+          <label for="saleNote">یادداشت (اختیاری)</label>
 
           <input
             id="saleNote"
@@ -184,17 +182,83 @@
         const tx = db.transaction("products", "readonly");
         const request = tx.objectStore("products").getAll();
 
-        request.onsuccess = () => {
-          resolve(request.result || []);
-        };
-
-        request.onerror = () => {
-          reject(request.error);
-        };
+        request.onsuccess = () => resolve(request.result || []);
+        request.onerror = () => reject(request.error);
       });
     } finally {
       db.close();
     }
+  }
+
+  async function getInvoices(type) {
+    const db = await window.RahmaniDB.open();
+    const storeName = type === "purchase" ? "purchases" : "sales";
+
+    try {
+      return await new Promise((resolve, reject) => {
+        if (!db.objectStoreNames.contains(storeName)) {
+          reject(new Error("جدول فاکتورها در پایگاه داده پیدا نشد."));
+          return;
+        }
+
+        const tx = db.transaction(storeName, "readonly");
+        const request = tx.objectStore(storeName).getAll();
+
+        request.onsuccess = () => resolve(request.result || []);
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  function getStoredInvoiceNumber(record) {
+    return String(
+      record.invoiceNumber ??
+      record.invoiceNo ??
+      ""
+    ).trim();
+  }
+
+  async function prepareInvoiceNumber(type, date, enteredNumber) {
+    const records = await getInvoices(type);
+
+    const prefix = type === "purchase" ? "P" : "S";
+    const dateCode = date.replace(/-/g, "");
+    const base = `${prefix}-${dateCode}-`;
+
+    const existing = records
+      .map(getStoredInvoiceNumber)
+      .filter(Boolean);
+
+    if (enteredNumber) {
+      if (existing.includes(enteredNumber)) {
+        throw new Error("این شماره فاکتور قبلاً استفاده شده است.");
+      }
+
+      return enteredNumber;
+    }
+
+    let highest = 0;
+
+    existing.forEach(invoiceNumber => {
+      if (!invoiceNumber.startsWith(base)) return;
+
+      const suffix = invoiceNumber.slice(base.length);
+
+      if (/^\d{3,}$/.test(suffix)) {
+        highest = Math.max(highest, Number(suffix));
+      }
+    });
+
+    let candidate;
+
+    do {
+      highest++;
+      candidate = base + String(highest).padStart(3, "0");
+    } while (existing.includes(candidate));
+
+    return candidate;
   }
 
   function getActiveProducts() {
@@ -204,9 +268,7 @@
   function fillSelect(select, type, selectedId = "") {
     const isPurchase = type === "purchase";
 
-    select.innerHTML = `
-      <option value="">انتخاب کالا</option>
-    `;
+    select.innerHTML = `<option value="">انتخاب کالا</option>`;
 
     getActiveProducts().forEach(product => {
       const option = document.createElement("option");
@@ -217,9 +279,7 @@
         `${product.name} — موجودی: ` +
         `${number(product.stock)} ${product.unit || ""}`;
 
-      const rawPrice = isPurchase
-        ? product.buy
-        : product.sell;
+      const rawPrice = isPurchase ? product.buy : product.sell;
 
       if (
         rawPrice !== undefined &&
@@ -246,7 +306,6 @@
 
   function updateRowFields(type, row) {
     const isPurchase = type === "purchase";
-
     const select = row.querySelector("select");
     const fields = row.querySelectorAll("input");
 
@@ -336,9 +395,7 @@
     remove.style.marginTop = "8px";
     remove.textContent = "حذف این ردیف";
 
-    remove.addEventListener("click", () => {
-      row.remove();
-    });
+    remove.addEventListener("click", () => row.remove());
 
     row.append(
       select,
@@ -355,9 +412,6 @@
   async function refreshProductRows() {
     products = await getProducts();
 
-    const purchaseRows = $("purchaseRows");
-    const saleRows = $("saleRows");
-
     const refreshContainer = (container, type) => {
       Array.from(container.children).forEach(row => {
         const select = row.querySelector("select");
@@ -371,7 +425,6 @@
 
         if (select.value) {
           updateRowFields(type, row);
-
           fields[0].value = previousQuantity;
 
           if (previousPrice !== "") {
@@ -385,15 +438,13 @@
       });
     };
 
-    refreshContainer(purchaseRows, "purchase");
-    refreshContainer(saleRows, "sale");
+    refreshContainer($("purchaseRows"), "purchase");
+    refreshContainer($("saleRows"), "sale");
   }
 
   function readRows(type) {
-    const isPurchase = type === "purchase";
-
     const container = $(
-      isPurchase ? "purchaseRows" : "saleRows"
+      type === "purchase" ? "purchaseRows" : "saleRows"
     );
 
     const rows = Array.from(container.children);
@@ -412,38 +463,26 @@
       const price = Number(fields[2].value);
 
       if (!Number.isInteger(productId) || productId <= 0) {
-        throw new Error(
-          `کالای ردیف ${index + 1} را انتخاب کن.`
-        );
+        throw new Error(`کالای ردیف ${index + 1} را انتخاب کن.`);
       }
 
       if (seen.has(productId)) {
         throw new Error(
-          "یک کالا را دوبار در یک فاکتور وارد نکن؛ " +
-          "آن را در یک ردیف جمع کن."
+          "یک کالا را دوبار در یک فاکتور وارد نکن؛ آن را در یک ردیف جمع کن."
         );
       }
 
       seen.add(productId);
 
       if (!Number.isFinite(quantity) || quantity <= 0) {
-        throw new Error(
-          `مقدار ردیف ${index + 1} معتبر نیست.`
-        );
+        throw new Error(`مقدار ردیف ${index + 1} معتبر نیست.`);
       }
 
       if (!Number.isFinite(price) || price < 0) {
-        throw new Error(
-          `قیمت ردیف ${index + 1} معتبر نیست.`
-        );
+        throw new Error(`قیمت ردیف ${index + 1} معتبر نیست.`);
       }
 
-      // موتور FIFO برای خرید و فروش هر دو کلید price می‌خواهد.
-      return {
-        productId,
-        quantity,
-        price
-      };
+      return { productId, quantity, price };
     });
   }
 
@@ -451,10 +490,7 @@
     const target = $(type + "Status");
 
     target.textContent = message;
-
-    target.style.color = isError
-      ? "#b42318"
-      : "#087e70";
+    target.style.color = isError ? "#b42318" : "#087e70";
   }
 
   async function submitInvoice(type, event) {
@@ -470,12 +506,11 @@
       isPurchase ? "savePurchase" : "saveSale"
     );
 
-    const date = $(
+    const dateValue = $(
       isPurchase ? "purchaseDate" : "saleDate"
     ).value;
 
-    // نام درست فیلد مطابق موتور جدید
-    const invoiceNumber = $(
+    const enteredNumber = $(
       isPurchase ? "purchaseInvoice" : "saleInvoice"
     ).value.trim();
 
@@ -488,31 +523,24 @@
     ).value.trim();
 
     if (!Number.isFinite(discount) || discount < 0) {
-      setStatus(
-        type,
-        "مقدار تخفیف معتبر نیست.",
-        true
-      );
+      setStatus(type, "مقدار تخفیف معتبر نیست.", true);
       return;
     }
 
     button.disabled = true;
-
-    setStatus(type, "در حال ثبت فاکتور...");
+    setStatus(type, "در حال بررسی و ثبت فاکتور...");
 
     try {
       if (!window.RahmaniInventory) {
-        throw new Error(
-          "موتور FIFO بارگذاری نشده است."
-        );
+        throw new Error("موتور FIFO بارگذاری نشده است.");
       }
 
+      const date = isoDate(dateValue);
       const items = readRows(type);
 
       if (!isPurchase) {
         const subtotal = items.reduce(
-          (sum, item) =>
-            sum + item.quantity * item.price,
+          (sum, item) => sum + item.quantity * item.price,
           0
         );
 
@@ -523,9 +551,15 @@
         }
       }
 
+      const invoiceNumber = await prepareInvoiceNumber(
+        type,
+        dateValue,
+        enteredNumber
+      );
+
       const input = {
-        date: isoDate(date),
-        invoiceNumber: invoiceNumber || null,
+        date,
+        invoiceNumber,
         discount,
         note,
         items
@@ -535,16 +569,14 @@
         ? await window.RahmaniInventory.createPurchase(input)
         : await window.RahmaniInventory.createSale(input);
 
-      const totalLabel = money(result.total);
-
       const internalId =
-        result.id ?? result.purchaseId ?? result.saleId;
+        result.id ?? result.purchaseId ?? result.saleId ?? "نامشخص";
 
       let message =
-        `${isPurchase ? "فاکتور خرید" : "فاکتور فروش"} ` +
-        `با موفقیت ثبت شد. ` +
+        `${isPurchase ? "فاکتور خرید" : "فاکتور فروش"} ثبت شد. ` +
+        `شماره فاکتور: ${invoiceNumber}؛ ` +
         `شماره داخلی: ${internalId}؛ ` +
-        `مبلغ نهایی: ${totalLabel}.`;
+        `مبلغ نهایی: ${money(result.total)}.`;
 
       if (!isPurchase) {
         message +=
@@ -552,29 +584,34 @@
           ` سود ناخالص: ${money(result.grossProfit)}.`;
       }
 
+      // از این نقطه به بعد، ثبت فاکتور موفق بوده است.
       form.reset();
 
-      $(
-        isPurchase ? "purchaseDate" : "saleDate"
-      ).value = localDateValue();
+      $(isPurchase ? "purchaseDate" : "saleDate").value =
+        localDateValue();
 
       if (!isPurchase) {
         $("saleDiscount").value = "0";
       }
 
-      $(
-        isPurchase ? "purchaseRows" : "saleRows"
-      ).innerHTML = "";
+      $(isPurchase ? "purchaseRows" : "saleRows").innerHTML = "";
 
-      await refreshProductRows();
+      try {
+        await refreshProductRows();
+        addRow(type);
 
-      addRow(type);
+        if (typeof window.render === "function") {
+          await window.render();
+        }
+      } catch (refreshError) {
+        console.error("خطا در تازه‌سازی پس از ثبت:", refreshError);
+
+        message +=
+          " فاکتور ثبت شده است، اما تازه‌سازی صفحه کامل نشد. " +
+          "صفحه را دوباره بارگذاری کن.";
+      }
 
       setStatus(type, message);
-
-      if (typeof window.render === "function") {
-        await window.render();
-      }
 
     } catch (error) {
       console.error(error);
@@ -585,17 +622,13 @@
         (error.message || "خطای ناشناخته"),
         true
       );
-
     } finally {
       button.disabled = false;
     }
   }
 
   async function init() {
-    if (
-      !window.RahmaniDB ||
-      !window.RahmaniInventory
-    ) {
+    if (!window.RahmaniDB || !window.RahmaniInventory) {
       throw new Error(
         "فایل‌های پایگاه داده یا موتور FIFO بارگذاری نشده‌اند."
       );
@@ -647,29 +680,22 @@
     });
   }
 
+  function showInitError(error) {
+    console.error(error);
+
+    alert(
+      "بخش خرید و فروش بارگذاری نشد: " +
+      (error.message || "خطای ناشناخته")
+    );
+  }
+
   if (document.readyState === "loading") {
     document.addEventListener(
       "DOMContentLoaded",
-      () => {
-        init().catch(error => {
-          console.error(error);
-
-          alert(
-            "بخش خرید و فروش بارگذاری نشد: " +
-            error.message
-          );
-        });
-      },
+      () => init().catch(showInitError),
       { once: true }
     );
   } else {
-    init().catch(error => {
-      console.error(error);
-
-      alert(
-        "بخش خرید و فروش بارگذاری نشد: " +
-        error.message
-      );
-    });
+    init().catch(showInitError);
   }
 })();
