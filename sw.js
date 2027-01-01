@@ -1,4 +1,4 @@
-const CACHE_NAME = "rahmani-store-v7";
+const CACHE_NAME = rahmani-store-v8
 const CACHE_PREFIX = "rahmani-store-";
 
 const FILES_TO_CACHE = [
