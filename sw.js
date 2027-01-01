@@ -1,10 +1,11 @@
-const CACHE_NAME = "rahmani-store-v1";
+const CACHE_NAME = "rahmani-store-v2";
 const CACHE_PREFIX = "rahmani-store-";
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
-  "./manifest.json"
+  "./manifest.json",
+  "./db.js"
 ];
 
 self.addEventListener("install", event => {
