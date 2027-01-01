@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -84,12 +85,23 @@
       color: #18313d;
     }
 
+    input[readonly] {
+      background: #edf1f3;
+      color: #60747d;
+      cursor: not-allowed;
+    }
+
     button {
       border: 0;
       background: #087e70;
       color: white;
       font-weight: bold;
       cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: .6;
+      cursor: not-allowed;
     }
 
     button.secondary {
@@ -162,6 +174,16 @@
       line-height: 1.8;
     }
 
+    .notice {
+      background: #edf5f7;
+      border-radius: 10px;
+      padding: 10px;
+      color: #385966;
+      font-size: 12px;
+      line-height: 1.9;
+      margin: 10px 0;
+    }
+
     @media (max-width: 420px) {
       main { padding: 10px; }
       .card { padding: 13px; }
@@ -190,6 +212,10 @@
         <strong id="value">۰</strong>
       </div>
     </div>
+    <p class="status">
+      ارزش موجودی فعلاً بر اساس قیمت خرید ثبت‌شده در پرونده کالا محاسبه می‌شود.
+      گزارش دقیق ارزش FIFO در بخش گزارش‌ها اضافه خواهد شد.
+    </p>
   </section>
 
   <section class="card">
@@ -224,7 +250,13 @@
       <label for="minimum">حد هشدار کمبود</label>
       <input id="minimum" type="number" min="0" step="any" value="5" required>
 
+      <div id="editNotice" class="notice hidden">
+        هنگام ویرایش، موجودی و قیمت خرید قفل هستند تا محاسبات FIFO و بهای محموله‌ها آسیب نبینند.
+        برای تغییر موجودی از خرید، فروش یا تعدیل انبار استفاده خواهیم کرد.
+      </div>
+
       <button type="submit" id="saveButton">ثبت کالا</button>
+
       <button type="button" id="cancelEdit"
         class="secondary hidden" style="margin-top:8px">
         لغو ویرایش
@@ -294,6 +326,7 @@
 
 <script src="./db.js"></script>
 <script src="./backup.js"></script>
+<script src="./inventory.js"></script>
 
 <script>
 "use strict";
@@ -307,7 +340,7 @@ const $ = id => document.getElementById(id);
 function numberFormat(value) {
   return new Intl.NumberFormat("fa-AF", {
     maximumFractionDigits: 2
-  }).format(value || 0);
+  }).format(Number(value) || 0);
 }
 
 function money(value) {
@@ -320,6 +353,11 @@ function openDB() {
 
 function allProducts() {
   return new Promise((resolve, reject) => {
+    if (!db) {
+      reject(new Error("اتصال پایگاه داده برقرار نیست."));
+      return;
+    }
+
     const tx = db.transaction("products", "readonly");
     const request = tx.objectStore("products").getAll();
 
@@ -359,18 +397,44 @@ function resetForm() {
   editingId = null;
   $("productForm").reset();
   $("minimum").value = 5;
+
+  $("buy").readOnly = false;
+  $("stock").readOnly = false;
+
   $("formTitle").textContent = "افزودن کالای جدید";
   $("saveButton").textContent = "ثبت کالا";
   $("cancelEdit").classList.add("hidden");
-  showStatus("");
+  $("editNotice").classList.add("hidden");
+
+  $("formStatus").textContent = "";
+}
+
+function ensureUnitOption(unit) {
+  const select = $("unit");
+  const value = String(unit || "عدد");
+
+  const exists = Array.from(select.options).some(
+    option => option.value === value
+  );
+
+  if (!exists) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = value;
+    select.appendChild(option);
+  }
+
+  select.value = value;
 }
 
 async function render() {
   const items = await allProducts();
 
   const active = items.filter(p => p.active !== false);
+
   const total = active.reduce(
-    (sum, p) => sum + (Number(p.stock) * Number(p.buy)),
+    (sum, p) =>
+      sum + (Number(p.stock || 0) * Number(p.buy || 0)),
     0
   );
 
@@ -379,7 +443,7 @@ async function render() {
 
   const searchText = $("search").value.trim().toLowerCase();
 
-  let displayed = items.filter(p => {
+  const displayed = items.filter(p => {
     const isActive = p.active !== false;
 
     if (currentFilter === "active" && !isActive) return false;
@@ -425,12 +489,15 @@ async function render() {
       " | فروش: " + money(p.sell);
 
     const warning = document.createElement("p");
+
     warning.className =
-      p.active !== false && Number(p.stock) <= Number(p.minimum)
+      p.active !== false &&
+      Number(p.stock) <= Number(p.minimum)
         ? "low" : "";
 
     warning.textContent =
-      p.active !== false && Number(p.stock) <= Number(p.minimum)
+      p.active !== false &&
+      Number(p.stock) <= Number(p.minimum)
         ? "هشدار: موجودی به حد کمبود رسیده است."
         : "حد هشدار: " + numberFormat(p.minimum) + " " + p.unit;
 
@@ -443,6 +510,7 @@ async function render() {
     editButton.onclick = () => editProduct(p);
 
     const toggleButton = document.createElement("button");
+
     toggleButton.className =
       p.active === false ? "small" : "small danger";
 
@@ -458,11 +526,14 @@ async function render() {
 
       try {
         p.active = p.active === false;
+        p.updatedAt = new Date().toISOString();
+
         await updateProduct(p);
         await render();
+
       } catch (error) {
-        alert("تغییر وضعیت کالا انجام نشد.");
         console.error(error);
+        alert("تغییر وضعیت کالا انجام نشد.");
       }
     };
 
@@ -476,15 +547,20 @@ function editProduct(product) {
   editingId = product.id;
 
   $("name").value = product.name || "";
-  $("unit").value = product.unit || "عدد";
+  ensureUnitOption(product.unit);
+
   $("buy").value = product.buy ?? 0;
   $("sell").value = product.sell ?? 0;
   $("stock").value = product.stock ?? 0;
   $("minimum").value = product.minimum ?? 0;
 
+  $("buy").readOnly = true;
+  $("stock").readOnly = true;
+
   $("formTitle").textContent = "ویرایش کالا";
   $("saveButton").textContent = "ذخیره تغییرات";
   $("cancelEdit").classList.remove("hidden");
+  $("editNotice").classList.remove("hidden");
 
   showStatus("در حال ویرایش: " + product.name);
 
@@ -496,14 +572,11 @@ $("productForm").addEventListener("submit", async event => {
 
   const name = $("name").value.trim();
 
-  const product = {
+  const formValues = {
     name,
     unit: $("unit").value,
-    buy: Number($("buy").value),
     sell: Number($("sell").value),
-    stock: Number($("stock").value),
-    minimum: Number($("minimum").value),
-    active: true
+    minimum: Number($("minimum").value)
   };
 
   if (!name) {
@@ -511,17 +584,18 @@ $("productForm").addEventListener("submit", async event => {
     return;
   }
 
-  const values = [
-    product.buy,
-    product.sell,
-    product.stock,
-    product.minimum
-  ];
-
-  if (values.some(v => !Number.isFinite(v) || v < 0)) {
-    showStatus("مقادیر باید عدد معتبر و غیرمنفی باشند.", true);
+  if (
+    !Number.isFinite(formValues.sell) ||
+    formValues.sell < 0 ||
+    !Number.isFinite(formValues.minimum) ||
+    formValues.minimum < 0
+  ) {
+    showStatus("قیمت فروش و حد هشدار باید عدد معتبر و غیرمنفی باشند.", true);
     return;
   }
+
+  const saveButton = $("saveButton");
+  saveButton.disabled = true;
 
   try {
     if (editingId !== null) {
@@ -533,49 +607,93 @@ $("productForm").addEventListener("submit", async event => {
         return;
       }
 
-      product.id = editingId;
-      product.createdAt = oldProduct.createdAt;
-      product.active = oldProduct.active !== false;
+      const updatedProduct = {
+        ...oldProduct,
+        ...formValues,
+        id: editingId,
+        buy: oldProduct.buy,
+        stock: oldProduct.stock,
+        createdAt: oldProduct.createdAt,
+        active: oldProduct.active !== false,
+        updatedAt: new Date().toISOString()
+      };
 
-      await updateProduct(product);
-      showStatus("تغییرات کالا ذخیره شد.");
+      await updateProduct(updatedProduct);
+
+      resetForm();
+      await render();
+      showStatus("تغییرات کالا با موفقیت ذخیره شد.");
+
     } else {
-      product.createdAt = new Date().toISOString();
+      const product = {
+        ...formValues,
+        buy: Number($("buy").value),
+        stock: Number($("stock").value),
+        active: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+
+      if (
+        !Number.isFinite(product.buy) ||
+        product.buy < 0 ||
+        !Number.isFinite(product.stock) ||
+        product.stock < 0
+      ) {
+        showStatus("قیمت خرید و موجودی باید عدد معتبر و غیرمنفی باشند.", true);
+        return;
+      }
+
       await saveProduct(product);
+
+      resetForm();
+      await render();
       showStatus("کالا با موفقیت ثبت شد.");
     }
 
-    resetForm();
-    await render();
-
   } catch (error) {
     console.error(error);
-    showStatus("ذخیره اطلاعات انجام نشد. دوباره تلاش کن.", true);
+    showStatus(
+      "ذخیره اطلاعات انجام نشد: " + (error.message || "خطای ناشناخته"),
+      true
+    );
+
+  } finally {
+    saveButton.disabled = false;
   }
 });
 
 $("cancelEdit").addEventListener("click", resetForm);
 
-$("search").addEventListener("input", render);
+$("search").addEventListener("input", () => {
+  render().catch(console.error);
+});
 
 $("activeFilter").addEventListener("click", () => {
   currentFilter = "active";
   $("activeFilter").className = "small";
   $("inactiveFilter").className = "small secondary";
-  render();
+  render().catch(console.error);
 });
 
 $("inactiveFilter").addEventListener("click", () => {
   currentFilter = "inactive";
   $("inactiveFilter").className = "small";
   $("activeFilter").className = "small secondary";
-  render();
+  render().catch(console.error);
 });
 
 $("backupButton").addEventListener("click", async () => {
   const status = $("backupStatus");
 
   try {
+    if (
+      !window.RahmaniBackup ||
+      typeof window.RahmaniBackup.download !== "function"
+    ) {
+      throw new Error("موتور پشتیبان‌گیری بارگذاری نشده است.");
+    }
+
     status.textContent = "در حال تهیه نسخه پشتیبان...";
 
     await window.RahmaniBackup.download();
@@ -599,9 +717,17 @@ $("restoreButton").addEventListener("click", async () => {
     return;
   }
 
+  if (
+    !window.RahmaniBackup ||
+    typeof window.RahmaniBackup.restore !== "function"
+  ) {
+    status.textContent = "موتور بازیابی پشتیبان بارگذاری نشده است.";
+    return;
+  }
+
   const confirmed = confirm(
     "توجه! اطلاعات فعلی فروشگاه با اطلاعات فایل پشتیبان جایگزین می‌شود. " +
-    "قبل از ادامه، از اطلاعات فعلی نسخه پشتیبان گرفته‌ای؟"
+    "آیا از ادامه مطمئن هستی؟"
   );
 
   if (!confirmed) return;
@@ -609,16 +735,27 @@ $("restoreButton").addEventListener("click", async () => {
   try {
     status.textContent = "در حال بررسی و بازیابی اطلاعات...";
 
+    if (db) {
+      db.close();
+      db = null;
+    }
+
     await window.RahmaniBackup.restore(file);
 
-    alert("اطلاعات با موفقیت بازیابی شد.");
+    alert("درخواست بازیابی با موفقیت انجام شد.");
     location.reload();
 
   } catch (error) {
     console.error(error);
 
     status.textContent =
-      "بازیابی انجام نشد: " + error.message;
+      "بازیابی انجام نشد: " + (error.message || "خطای ناشناخته");
+
+    try {
+      db = await openDB();
+    } catch (openError) {
+      console.error(openError);
+    }
   }
 });
 
@@ -628,15 +765,22 @@ $("restoreButton").addEventListener("click", async () => {
       throw new Error("Database module not loaded.");
     }
 
+    if (!window.RahmaniInventory) {
+      throw new Error("Inventory module not loaded.");
+    }
+
     db = await openDB();
     await render();
 
     console.log("Rahmani Store database ready.");
+    console.log("Rahmani FIFO inventory engine ready.");
 
   } catch (error) {
     console.error(error);
+
     $("products").textContent =
-      "خطا در بازکردن حافظه برنامه. اینترنت را وصل کن و صفحه را دوباره بارگذاری کن.";
+      "خطا در بازکردن حافظه برنامه یا بارگذاری موتور انبارداری. " +
+      "فایل‌های برنامه را بررسی کن و صفحه را دوباره بارگذاری کن.";
   }
 })();
 
