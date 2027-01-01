@@ -1,208 +1,562 @@
-
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#123b50">
- <link rel="manifest" href="./manifest.json">
-<title>مدیریت فروشگاه رحمانی</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#f1f5f7;color:#18313d;font-family:Tahoma,Arial,sans-serif}
-header{background:#123b50;color:white;padding:22px 18px;border-radius:0 0 22px 22px}
-header h2{margin:0 0 8px}
-header p{margin:0;color:#d3e5eb;font-size:13px}
-main{max-width:650px;margin:auto;padding:16px}
-.card{background:white;padding:16px;border-radius:16px;margin-bottom:14px;box-shadow:0 2px 10px #18313d0c}
-h3{margin:0 0 14px;font-size:17px}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.stat{background:#eaf3f5;padding:13px;border-radius:12px}
-.stat small{color:#536a75}
-.stat strong{display:block;font-size:21px;margin-top:8px}
-input,select,button{font:inherit;width:100%;padding:12px;border-radius:10px}
-input,select{border:1px solid #cbd7dc;margin:5px 0 12px;background:white}
-button{border:0;background:#087e70;color:white;font-weight:bold;cursor:pointer}
-button.secondary{background:#e5eef1;color:#173c4b}
-button.danger{background:#fbe9e7;color:#a32e25;width:auto;padding:8px 12px}
-.product{border:1px solid #e0e8eb;border-radius:12px;padding:12px;margin:9px 0}
-.product-top{display:flex;justify-content:space-between;gap:8px;align-items:center}
-.product p{font-size:13px;color:#536a75;margin:9px 0 0}
-.low{color:#b45a00;font-weight:bold}
-.empty{text-align:center;color:#70838b;padding:20px}
-footer{text-align:center;color:#71838b;font-size:12px;padding:15px}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123b50">
+  <link rel="manifest" href="./manifest.json">
+  <title>مدیریت فروشگاه رحمانی</title>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #f1f5f7;
+      color: #18313d;
+      font-family: Tahoma, Arial, sans-serif;
+    }
+
+    header {
+      background: #123b50;
+      color: white;
+      padding: 22px 18px;
+      border-radius: 0 0 22px 22px;
+    }
+
+    header h2 { margin: 0 0 8px; }
+    header p { margin: 0; color: #d3e5eb; font-size: 13px; }
+
+    main {
+      max-width: 700px;
+      margin: auto;
+      padding: 16px;
+    }
+
+    .card {
+      background: white;
+      padding: 16px;
+      border-radius: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 10px #18313d0c;
+    }
+
+    h3 { margin: 0 0 14px; font-size: 17px; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .stat {
+      background: #eaf3f5;
+      padding: 13px;
+      border-radius: 12px;
+    }
+
+    .stat small { color: #536a75; }
+
+    .stat strong {
+      display: block;
+      font-size: 19px;
+      margin-top: 8px;
+      overflow-wrap: anywhere;
+    }
+
+    label {
+      display: block;
+      font-size: 14px;
+      margin-top: 9px;
+    }
+
+    input, select, button {
+      font: inherit;
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+    }
+
+    input, select {
+      border: 1px solid #cbd7dc;
+      margin: 5px 0 10px;
+      background: white;
+      color: #18313d;
+    }
+
+    button {
+      border: 0;
+      background: #087e70;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: #e5eef1;
+      color: #173c4b;
+    }
+
+    button.danger {
+      background: #fbe9e7;
+      color: #a32e25;
+    }
+
+    button.small {
+      width: auto;
+      padding: 8px 11px;
+      font-size: 12px;
+    }
+
+    .product {
+      border: 1px solid #e0e8eb;
+      border-radius: 12px;
+      padding: 12px;
+      margin: 9px 0;
+    }
+
+    .product-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .product p {
+      font-size: 13px;
+      color: #536a75;
+      margin: 9px 0 0;
+      line-height: 1.8;
+    }
+
+    .actions {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .actions button { flex: 1; }
+
+    .low { color: #b45a00 !important; font-weight: bold; }
+
+    .empty {
+      text-align: center;
+      color: #70838b;
+      padding: 20px;
+    }
+
+    .hidden { display: none; }
+
+    footer {
+      text-align: center;
+      color: #71838b;
+      font-size: 12px;
+      padding: 15px;
+    }
+
+    .status {
+      font-size: 13px;
+      margin-top: 10px;
+      line-height: 1.8;
+    }
+
+    @media (max-width: 420px) {
+      main { padding: 10px; }
+      .card { padding: 13px; }
+    }
+  </style>
 </head>
+
 <body>
+
 <header>
-<h2>فروشگاه رحمانی</h2>
-<p>سیستم مدیریت کالا و موجودی</p>
+  <h2>فروشگاه رحمانی</h2>
+  <p>سیستم مدیریت کالا و موجودی</p>
 </header>
+
 <main>
-<section class="card">
-<h3>خلاصه فروشگاه</h3>
-<div class="stats">
-<div class="stat"><small>تعداد کالاهای فعال</small><strong id="count">۰</strong></div>
-<div class="stat"><small>ارزش تقریبی موجودی</small><strong id="value">۰</strong></div>
-</div>
-</section>
 
-<section class="card">
-<h3>افزودن کالای جدید</h3>
-<form id="productForm">
-<label>نام کالا</label>
-<input id="name" required placeholder="مثلاً لیوان کاغذی">
-<label>واحد شمارش</label>
-<select id="unit">
-<option>عدد</option><option>بسته</option><option>کارتن</option>
-<option>کیلوگرام</option><option>متر</option><option>دانه</option>
-</select>
-<label>قیمت خرید هر واحد (افغانی)</label>
-<input id="buy" type="number" min="0" step="any" required>
-<label>قیمت فروش هر واحد (افغانی)</label>
-<input id="sell" type="number" min="0" step="any" required>
-<label>موجودی فعلی</label>
-<input id="stock" type="number" min="0" step="any" required>
-<label>حد هشدار کمبود</label>
-<input id="minimum" type="number" min="0" step="any" value="5" required>
-<button type="submit">ثبت کالا</button>
-</form>
-</section>
+  <section class="card">
+    <h3>خلاصه فروشگاه</h3>
+    <div class="stats">
+      <div class="stat">
+        <small>تعداد کالاهای فعال</small>
+        <strong id="count">۰</strong>
+      </div>
+      <div class="stat">
+        <small>ارزش تقریبی موجودی</small>
+        <strong id="value">۰</strong>
+      </div>
+    </div>
+  </section>
 
-<section class="card">
-<h3>فهرست کالاها</h3>
-<div id="products" class="empty">در حال بارگذاری...</div>
-</section>
-<footer>اطلاعات این نسخه در حافظهٔ همین دستگاه ذخیره می‌شود.</footer>
+  <section class="card">
+    <h3 id="formTitle">افزودن کالای جدید</h3>
+
+    <form id="productForm">
+
+      <label for="name">نام کالا</label>
+      <input id="name" required placeholder="مثلاً لیوان کاغذی">
+
+      <label for="unit">واحد شمارش</label>
+      <select id="unit">
+        <option>عدد</option>
+        <option>بسته</option>
+        <option>کارتن</option>
+        <option>کیلوگرام</option>
+        <option>متر</option>
+        <option>دانه</option>
+        <option>لیتر</option>
+        <option>جوره</option>
+      </select>
+
+      <label for="buy">قیمت خرید هر واحد (افغانی)</label>
+      <input id="buy" type="number" min="0" step="any" required>
+
+      <label for="sell">قیمت فروش هر واحد (افغانی)</label>
+      <input id="sell" type="number" min="0" step="any" required>
+
+      <label for="stock">موجودی فعلی</label>
+      <input id="stock" type="number" min="0" step="any" required>
+
+      <label for="minimum">حد هشدار کمبود</label>
+      <input id="minimum" type="number" min="0" step="any" value="5" required>
+
+      <button type="submit" id="saveButton">ثبت کالا</button>
+      <button type="button" id="cancelEdit"
+        class="secondary hidden" style="margin-top:8px">
+        لغو ویرایش
+      </button>
+
+      <div id="formStatus" class="status"></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h3>فهرست کالاها</h3>
+
+    <input id="search" placeholder="جست‌وجوی نام کالا...">
+
+    <div class="actions">
+      <button type="button" id="activeFilter" class="small">
+        کالاهای فعال
+      </button>
+      <button type="button" id="inactiveFilter"
+        class="small secondary">
+        کالاهای غیرفعال
+      </button>
+    </div>
+
+    <div id="products" class="empty">در حال بارگذاری...</div>
+  </section>
+
+  <footer>
+    اطلاعات برنامه در حافظه همین دستگاه ذخیره می‌شود.
+    <br>
+    نسخه آزمایشی مدیریت فروشگاه رحمانی
+  </footer>
+
 </main>
+
+<script src="./db.js"></script>
+
 <script>
-const DB_NAME = "RahmaniStoreDB";
-let db;
+"use strict";
 
-function openDB(){
- return new Promise((resolve,reject)=>{
-  const request=indexedDB.open(DB_NAME,1);
-  request.onupgradeneeded=()=>{
-   const database=request.result;
-   if(!database.objectStoreNames.contains("products")){
-    database.createObjectStore("products",{keyPath:"id",autoIncrement:true});
-   }
+let db = null;
+let editingId = null;
+let currentFilter = "active";
+
+const $ = id => document.getElementById(id);
+
+function numberFormat(value) {
+  return new Intl.NumberFormat("fa-AF", {
+    maximumFractionDigits: 2
+  }).format(value || 0);
+}
+
+function money(value) {
+  return numberFormat(value) + " افغانی";
+}
+
+function openDB() {
+  return window.RahmaniDB.open();
+}
+
+function allProducts() {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("products", "readonly");
+    const request = tx.objectStore("products").getAll();
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function saveProduct(product) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("products", "readwrite");
+    tx.objectStore("products").add(product);
+
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+function updateProduct(product) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("products", "readwrite");
+    tx.objectStore("products").put(product);
+
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+function showStatus(message, isError = false) {
+  $("formStatus").textContent = message;
+  $("formStatus").style.color = isError ? "#b42318" : "#087e70";
+}
+
+function resetForm() {
+  editingId = null;
+  $("productForm").reset();
+  $("minimum").value = 5;
+  $("formTitle").textContent = "افزودن کالای جدید";
+  $("saveButton").textContent = "ثبت کالا";
+  $("cancelEdit").classList.add("hidden");
+  showStatus("");
+}
+
+async function render() {
+  const items = await allProducts();
+
+  const active = items.filter(p => p.active !== false);
+  const total = active.reduce(
+    (sum, p) => sum + (Number(p.stock) * Number(p.buy)),
+    0
+  );
+
+  $("count").textContent = numberFormat(active.length);
+  $("value").textContent = money(total);
+
+  const searchText = $("search").value.trim().toLowerCase();
+
+  let displayed = items.filter(p => {
+    const isActive = p.active !== false;
+
+    if (currentFilter === "active" && !isActive) return false;
+    if (currentFilter === "inactive" && isActive) return false;
+
+    return String(p.name || "").toLowerCase().includes(searchText);
+  });
+
+  const box = $("products");
+  box.innerHTML = "";
+
+  if (!displayed.length) {
+    box.className = "empty";
+    box.textContent = searchText
+      ? "کالایی با این نام پیدا نشد."
+      : "در این بخش کالایی وجود ندارد.";
+    return;
+  }
+
+  box.className = "";
+
+  displayed.forEach(p => {
+    const div = document.createElement("div");
+    div.className = "product";
+
+    const top = document.createElement("div");
+    top.className = "product-top";
+
+    const title = document.createElement("strong");
+    title.textContent = p.name;
+
+    const state = document.createElement("span");
+    state.textContent = p.active === false ? "غیرفعال" : "فعال";
+    state.style.color = p.active === false ? "#a32e25" : "#087e70";
+    state.style.fontSize = "12px";
+
+    top.append(title, state);
+
+    const info = document.createElement("p");
+    info.textContent =
+      "موجودی: " + numberFormat(p.stock) + " " + p.unit +
+      " | خرید: " + money(p.buy) +
+      " | فروش: " + money(p.sell);
+
+    const warning = document.createElement("p");
+    warning.className =
+      p.active !== false && Number(p.stock) <= Number(p.minimum)
+        ? "low" : "";
+
+    warning.textContent =
+      p.active !== false && Number(p.stock) <= Number(p.minimum)
+        ? "هشدار: موجودی به حد کمبود رسیده است."
+        : "حد هشدار: " + numberFormat(p.minimum) + " " + p.unit;
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+
+    const editButton = document.createElement("button");
+    editButton.className = "small secondary";
+    editButton.textContent = "ویرایش";
+    editButton.onclick = () => editProduct(p);
+
+    const toggleButton = document.createElement("button");
+    toggleButton.className =
+      p.active === false ? "small" : "small danger";
+
+    toggleButton.textContent =
+      p.active === false ? "فعال‌سازی" : "غیرفعال‌کردن";
+
+    toggleButton.onclick = async () => {
+      const message = p.active === false
+        ? "این کالا دوباره فعال شود؟"
+        : "این کالا غیرفعال شود؟ سوابق آن حفظ خواهد شد.";
+
+      if (!confirm(message)) return;
+
+      try {
+        p.active = p.active === false;
+        await updateProduct(p);
+        await render();
+      } catch (error) {
+        alert("تغییر وضعیت کالا انجام نشد.");
+        console.error(error);
+      }
+    };
+
+    actions.append(editButton, toggleButton);
+    div.append(top, info, warning, actions);
+    box.append(div);
+  });
+}
+
+function editProduct(product) {
+  editingId = product.id;
+
+  $("name").value = product.name || "";
+  $("unit").value = product.unit || "عدد";
+  $("buy").value = product.buy ?? 0;
+  $("sell").value = product.sell ?? 0;
+  $("stock").value = product.stock ?? 0;
+  $("minimum").value = product.minimum ?? 0;
+
+  $("formTitle").textContent = "ویرایش کالا";
+  $("saveButton").textContent = "ذخیره تغییرات";
+  $("cancelEdit").classList.remove("hidden");
+
+  showStatus("در حال ویرایش: " + product.name);
+
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+$("productForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const name = $("name").value.trim();
+
+  const product = {
+    name,
+    unit: $("unit").value,
+    buy: Number($("buy").value),
+    sell: Number($("sell").value),
+    stock: Number($("stock").value),
+    minimum: Number($("minimum").value),
+    active: true
   };
-  request.onsuccess=()=>resolve(request.result);
-  request.onerror=()=>reject(request.error);
- });
-}
 
-function allProducts(){
- return new Promise((resolve,reject)=>{
-  const tx=db.transaction("products","readonly");
-  const req=tx.objectStore("products").getAll();
-  req.onsuccess=()=>resolve(req.result);
-  req.onerror=()=>reject(req.error);
- });
-}
+  if (!name) {
+    showStatus("نام کالا را وارد کن.", true);
+    return;
+  }
 
-function saveProduct(product){
- return new Promise((resolve,reject)=>{
-  const tx=db.transaction("products","readwrite");
-  tx.objectStore("products").add(product);
-  tx.oncomplete=resolve;
-  tx.onerror=()=>reject(tx.error);
- });
-}
+  const values = [
+    product.buy,
+    product.sell,
+    product.stock,
+    product.minimum
+  ];
 
-function updateProduct(product){
- return new Promise((resolve,reject)=>{
-  const tx=db.transaction("products","readwrite");
-  tx.objectStore("products").put(product);
-  tx.oncomplete=resolve;
-  tx.onerror=()=>reject(tx.error);
- });
-}
+  if (values.some(v => !Number.isFinite(v) || v < 0)) {
+    showStatus("مقادیر باید عدد معتبر و غیرمنفی باشند.", true);
+    return;
+  }
 
-function money(n){
- return new Intl.NumberFormat("fa-AF").format(n||0)+" افغانی";
-}
+  try {
+    if (editingId !== null) {
+      const items = await allProducts();
+      const oldProduct = items.find(p => p.id === editingId);
 
-async function render(){
- const items=await allProducts();
- const active=items.filter(p=>p.active!==false);
- document.getElementById("count").textContent=
-  new Intl.NumberFormat("fa-AF").format(active.length);
- const total=active.reduce((s,p)=>s+(p.stock*p.buy),0);
- document.getElementById("value").textContent=money(total);
- const box=document.getElementById("products");
- if(!active.length){
-  box.className="empty";
-  box.textContent="هنوز کالایی ثبت نشده است.";
-  return;
- }
- box.className="";
- box.innerHTML="";
- active.forEach(p=>{
-  const div=document.createElement("div");
-  div.className="product";
-  const top=document.createElement("div");
-  top.className="product-top";
-  const title=document.createElement("strong");
-  title.textContent=p.name;
-  const btn=document.createElement("button");
-  btn.className="danger";
-  btn.textContent="غیرفعال‌کردن";
-  btn.onclick=async()=>{
-   if(confirm("این کالا از فهرست فعال خارج شود؟ تاریخچه آن حفظ می‌شود.")){
-    p.active=false;
-    await updateProduct(p);
-    render();
-   }
-  };
-  top.append(title,btn);
-  const info=document.createElement("p");
-  info.textContent="موجودی: "+p.stock+" "+p.unit+
-   " | خرید: "+money(p.buy)+" | فروش: "+money(p.sell);
-  const warning=document.createElement("p");
-  warning.className=p.stock<=p.minimum?"low":"";
-  warning.textContent=p.stock<=p.minimum?
-   "هشدار: موجودی به حد کمبود رسیده است.":"وضعیت موجودی مناسب است.";
-  div.append(top,info,warning);
-  box.append(div);
- });
-}
+      if (!oldProduct) {
+        showStatus("کالا پیدا نشد. فهرست را تازه کن.", true);
+        return;
+      }
 
-document.getElementById("productForm").addEventListener("submit",async e=>{
- e.preventDefault();
- const product={
-  name:document.getElementById("name").value.trim(),
-  unit:document.getElementById("unit").value,
-  buy:Number(document.getElementById("buy").value),
-  sell:Number(document.getElementById("sell").value),
-  stock:Number(document.getElementById("stock").value),
-  minimum:Number(document.getElementById("minimum").value),
-  active:true,
-  createdAt:new Date().toISOString()
- };
- if(!product.name){alert("نام کالا را وارد کن.");return;}
- if(product.buy<0||product.sell<0||product.stock<0||product.minimum<0){
-  alert("مقادیر نمی‌توانند منفی باشند.");return;
- }
- await saveProduct(product);
- e.target.reset();
- document.getElementById("minimum").value=5;
- await render();
- alert("کالا با موفقیت ثبت شد.");
+      product.id = editingId;
+      product.createdAt = oldProduct.createdAt;
+      product.active = oldProduct.active !== false;
+
+      await updateProduct(product);
+      showStatus("تغییرات کالا ذخیره شد.");
+    } else {
+      product.createdAt = new Date().toISOString();
+      await saveProduct(product);
+      showStatus("کالا با موفقیت ثبت شد.");
+    }
+
+    resetForm();
+    await render();
+
+  } catch (error) {
+    console.error(error);
+    showStatus("ذخیره اطلاعات انجام نشد. دوباره تلاش کن.", true);
+  }
 });
 
-(async()=>{
- try{
-  db=await openDB();
-  await render();
- }catch(err){
-  document.getElementById("products").textContent=
-   "خطا در بازکردن حافظه برنامه. صفحه را دوباره بارگذاری کن.";
- }
+$("cancelEdit").addEventListener("click", resetForm);
+
+$("search").addEventListener("input", render);
+
+$("activeFilter").addEventListener("click", () => {
+  currentFilter = "active";
+  $("activeFilter").className = "small";
+  $("inactiveFilter").className = "small secondary";
+  render();
+});
+
+$("inactiveFilter").addEventListener("click", () => {
+  currentFilter = "inactive";
+  $("inactiveFilter").className = "small";
+  $("activeFilter").className = "small secondary";
+  render();
+});
+
+(async () => {
+  try {
+    if (!window.RahmaniDB) {
+      throw new Error("Database module not loaded.");
+    }
+
+    db = await openDB();
+    await render();
+
+    console.log("Rahmani Store database ready.");
+
+  } catch (error) {
+    console.error(error);
+    $("products").textContent =
+      "خطا در بازکردن حافظه برنامه. اینترنت را وصل کن و صفحه را دوباره بارگذاری کن.";
+  }
 })();
-</script>
- <script>
+
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js")
@@ -211,6 +565,7 @@ if ("serviceWorker" in navigator) {
       ));
   });
 }
- </script>
+</script>
+
 </body>
 </html>
