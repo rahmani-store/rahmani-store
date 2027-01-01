@@ -149,39 +149,6 @@
 
     .hidden { display: none; }
 
-
-<section class="card">
-  <h3>پشتیبان‌گیری و بازیابی اطلاعات</h3>
-
-  <p style="font-size:13px;line-height:2;color:#536a75">
-    از اطلاعات فروشگاه نسخه پشتیبان تهیه کن تا در صورت
-    گم‌شدن یا تعویض گوشی بتوانی آن‌ها را بازیابی کنی.
-  </p>
-
-  <button type="button" id="backupButton">
-    دریافت نسخه پشتیبان
-  </button>
-
-  <div style="height:12px"></div>
-
-  <label for="restoreFile">انتخاب فایل پشتیبان</label>
-  <input
-    type="file"
-    id="restoreFile"
-    accept=".json,application/json"
-  >
-
-  <button
-    type="button"
-    id="restoreButton"
-    class="secondary"
-  >
-    بازیابی اطلاعات
-  </button>
-
-  <p id="backupStatus" class="status"></p>
-</section>
-
     footer {
       text-align: center;
       color: #71838b;
@@ -285,6 +252,38 @@
     <div id="products" class="empty">در حال بارگذاری...</div>
   </section>
 
+  <section class="card">
+    <h3>پشتیبان‌گیری و بازیابی اطلاعات</h3>
+
+    <p style="font-size:13px;line-height:2;color:#536a75">
+      از اطلاعات فروشگاه نسخه پشتیبان تهیه کن تا در صورت
+      گم‌شدن یا تعویض گوشی بتوانی آن‌ها را بازیابی کنی.
+    </p>
+
+    <button type="button" id="backupButton">
+      دریافت نسخه پشتیبان
+    </button>
+
+    <div style="height:12px"></div>
+
+    <label for="restoreFile">انتخاب فایل پشتیبان</label>
+    <input
+      type="file"
+      id="restoreFile"
+      accept=".json,application/json"
+    >
+
+    <button
+      type="button"
+      id="restoreButton"
+      class="secondary"
+    >
+      بازیابی اطلاعات
+    </button>
+
+    <p id="backupStatus" class="status"></p>
+  </section>
+
   <footer>
     اطلاعات برنامه در حافظه همین دستگاه ذخیره می‌شود.
     <br>
@@ -294,7 +293,7 @@
 </main>
 
 <script src="./db.js"></script>
-  <script src="./backup.js"></script>
+<script src="./backup.js"></script>
 
 <script>
 "use strict";
@@ -572,7 +571,6 @@ $("inactiveFilter").addEventListener("click", () => {
   $("activeFilter").className = "small secondary";
   render();
 });
-
 
 $("backupButton").addEventListener("click", async () => {
   const status = $("backupStatus");
