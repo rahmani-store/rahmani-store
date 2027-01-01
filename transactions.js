@@ -482,7 +482,9 @@
         throw new Error(`قیمت ردیف ${index + 1} معتبر نیست.`);
       }
 
-      return { productId, quantity, price };
+      return type === "purchase"
+        ? { productId, quantity, unitCost: price }
+        : { productId, quantity, unitPrice: price };
     });
   }
 
@@ -535,12 +537,14 @@
         throw new Error("موتور FIFO بارگذاری نشده است.");
       }
 
+      await refreshProductRows();
+
       const date = isoDate(dateValue);
       const items = readRows(type);
 
       if (!isPurchase) {
         const subtotal = items.reduce(
-          (sum, item) => sum + item.quantity * item.price,
+          (sum, item) => sum + item.quantity * item.unitPrice,
           0
         );
 
@@ -584,7 +588,6 @@
           ` سود ناخالص: ${money(result.grossProfit)}.`;
       }
 
-      // از این نقطه به بعد، ثبت فاکتور موفق بوده است.
       form.reset();
 
       $(isPurchase ? "purchaseDate" : "saleDate").value =
@@ -602,6 +605,13 @@
 
         if (typeof window.render === "function") {
           await window.render();
+        }
+
+        if (
+          window.RahmaniHistory &&
+          typeof window.RahmaniHistory.refresh === "function"
+        ) {
+          await window.RahmaniHistory.refresh();
         }
       } catch (refreshError) {
         console.error("خطا در تازه‌سازی پس از ثبت:", refreshError);
@@ -627,6 +637,18 @@
     }
   }
 
+  async function runButtonAction(action) {
+    try {
+      await action();
+    } catch (error) {
+      console.error(error);
+      alert(
+        "عملیات انجام نشد: " +
+        (error.message || "خطای ناشناخته")
+      );
+    }
+  }
+
   async function init() {
     if (!window.RahmaniDB || !window.RahmaniInventory) {
       throw new Error(
@@ -641,34 +663,42 @@
     addRow("purchase");
     addRow("sale");
 
-    $("showPurchase").addEventListener("click", async () => {
-      await refreshProductRows();
+    $("showPurchase").addEventListener("click", () => {
+      runButtonAction(async () => {
+        await refreshProductRows();
 
-      $("purchasePanel").classList.remove("hidden");
-      $("salePanel").classList.add("hidden");
+        $("purchasePanel").classList.remove("hidden");
+        $("salePanel").classList.add("hidden");
 
-      $("showPurchase").className = "small";
-      $("showSale").className = "small secondary";
+        $("showPurchase").className = "small";
+        $("showSale").className = "small secondary";
+      });
     });
 
-    $("showSale").addEventListener("click", async () => {
-      await refreshProductRows();
+    $("showSale").addEventListener("click", () => {
+      runButtonAction(async () => {
+        await refreshProductRows();
 
-      $("salePanel").classList.remove("hidden");
-      $("purchasePanel").classList.add("hidden");
+        $("salePanel").classList.remove("hidden");
+        $("purchasePanel").classList.add("hidden");
 
-      $("showSale").className = "small";
-      $("showPurchase").className = "small secondary";
+        $("showSale").className = "small";
+        $("showPurchase").className = "small secondary";
+      });
     });
 
-    $("addPurchaseRow").addEventListener("click", async () => {
-      await refreshProductRows();
-      addRow("purchase");
+    $("addPurchaseRow").addEventListener("click", () => {
+      runButtonAction(async () => {
+        await refreshProductRows();
+        addRow("purchase");
+      });
     });
 
-    $("addSaleRow").addEventListener("click", async () => {
-      await refreshProductRows();
-      addRow("sale");
+    $("addSaleRow").addEventListener("click", () => {
+      runButtonAction(async () => {
+        await refreshProductRows();
+        addRow("sale");
+      });
     });
 
     $("purchaseForm").addEventListener("submit", event => {
