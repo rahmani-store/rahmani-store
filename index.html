@@ -149,6 +149,39 @@
 
     .hidden { display: none; }
 
+
+<section class="card">
+  <h3>پشتیبان‌گیری و بازیابی اطلاعات</h3>
+
+  <p style="font-size:13px;line-height:2;color:#536a75">
+    از اطلاعات فروشگاه نسخه پشتیبان تهیه کن تا در صورت
+    گم‌شدن یا تعویض گوشی بتوانی آن‌ها را بازیابی کنی.
+  </p>
+
+  <button type="button" id="backupButton">
+    دریافت نسخه پشتیبان
+  </button>
+
+  <div style="height:12px"></div>
+
+  <label for="restoreFile">انتخاب فایل پشتیبان</label>
+  <input
+    type="file"
+    id="restoreFile"
+    accept=".json,application/json"
+  >
+
+  <button
+    type="button"
+    id="restoreButton"
+    class="secondary"
+  >
+    بازیابی اطلاعات
+  </button>
+
+  <p id="backupStatus" class="status"></p>
+</section>
+
     footer {
       text-align: center;
       color: #71838b;
@@ -261,6 +294,7 @@
 </main>
 
 <script src="./db.js"></script>
+  <script src="./backup.js"></script>
 
 <script>
 "use strict";
@@ -537,6 +571,57 @@ $("inactiveFilter").addEventListener("click", () => {
   $("inactiveFilter").className = "small";
   $("activeFilter").className = "small secondary";
   render();
+});
+
+
+$("backupButton").addEventListener("click", async () => {
+  const status = $("backupStatus");
+
+  try {
+    status.textContent = "در حال تهیه نسخه پشتیبان...";
+
+    await window.RahmaniBackup.download();
+
+    status.textContent =
+      "درخواست دریافت نسخه پشتیبان انجام شد.";
+
+  } catch (error) {
+    console.error(error);
+    status.textContent =
+      "خطا در تهیه نسخه پشتیبان: " + error.message;
+  }
+});
+
+$("restoreButton").addEventListener("click", async () => {
+  const file = $("restoreFile").files[0];
+  const status = $("backupStatus");
+
+  if (!file) {
+    status.textContent = "ابتدا فایل پشتیبان را انتخاب کن.";
+    return;
+  }
+
+  const confirmed = confirm(
+    "توجه! اطلاعات فعلی فروشگاه با اطلاعات فایل پشتیبان جایگزین می‌شود. " +
+    "قبل از ادامه، از اطلاعات فعلی نسخه پشتیبان گرفته‌ای؟"
+  );
+
+  if (!confirmed) return;
+
+  try {
+    status.textContent = "در حال بررسی و بازیابی اطلاعات...";
+
+    await window.RahmaniBackup.restore(file);
+
+    alert("اطلاعات با موفقیت بازیابی شد.");
+    location.reload();
+
+  } catch (error) {
+    console.error(error);
+
+    status.textContent =
+      "بازیابی انجام نشد: " + error.message;
+  }
 });
 
 (async () => {
