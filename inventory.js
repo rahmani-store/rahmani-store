@@ -208,9 +208,7 @@
         validNumber(item.quantity, "تعداد")
       );
 
-      // پشتیبانی از نام‌های قدیمی و جدید فیلد قیمت
       const rawPrice = item[priceField] ?? item.price;
-
       const price = Number(rawPrice);
 
       if (!Number.isFinite(price) || price < 0) {
@@ -429,6 +427,7 @@
     return allocations.map(fromCents);
   }
 
+  // ثبت فاکتور خرید
   async function createPurchase(input) {
     if (!input || typeof input !== "object") {
       throw new Error("اطلاعات فاکتور خرید معتبر نیست.");
@@ -511,7 +510,6 @@
         );
       }
 
-      // تخفیف خرید باید در بهای محموله‌ها لحاظ شود.
       const discountAllocations = allocateDiscount(
         prepared,
         discount,
@@ -554,17 +552,11 @@
             purchaseId,
             productId: item.productId,
             quantity: item.quantity,
-
-            // قیمت اصلی خرید
             unitCost: item.price,
-
             lineTotal: item.lineTotal,
             allocatedDiscount,
             netTotal,
-
-            // بهای واقعی پس از تخفیف
             effectiveUnitCost,
-
             date
           })
         );
@@ -578,11 +570,8 @@
           purchaseDate: date,
           originalQuantity: item.quantity,
           remainingQuantity: item.quantity,
-
-          // FIFO با بهای خالص خرید
           unitCost: effectiveUnitCost,
           totalCost: netTotal,
-
           createdAt: new Date().toISOString()
         };
 
@@ -596,9 +585,7 @@
           Number(product.stock || 0) + item.quantity
         );
 
-        // قیمت اصلی خرید برای پیش‌فرض فرم خرید حفظ می‌شود.
         product.buy = item.price;
-
         product.updatedAt = new Date().toISOString();
 
         await requestResult(
@@ -642,6 +629,7 @@
     });
   }
 
+  // ثبت فاکتور فروش با روش FIFO
   async function createSale(input) {
     if (!input || typeof input !== "object") {
       throw new Error("اطلاعات فاکتور فروش معتبر نیست.");
@@ -692,7 +680,6 @@
           );
         }
 
-        // جلوگیری قطعی از فروش کالای غیرفعال
         if (product.active === false) {
           throw new Error(
             `کالای «${product.name || item.productId}» غیرفعال است و امکان فروش آن وجود ندارد.`
@@ -869,4 +856,140 @@
         })
       );
 
-      for (let index = 0; index < prepared.length; index
+      // اتصال گردش‌های انبار به شناسه فاکتور فروش
+      for (const movementId of saleMovementIds) {
+        const movement = await requestResult(
+          movementsStore.get(movementId)
+        );
+
+        if (movement) {
+          movement.sourceId = saleId;
+
+          await requestResult(
+            movementsStore.put(movement)
+          );
+        }
+      }      for (let index = 0; index < prepared.length; index++) {
+        const item = prepared[index];
+
+        const allocatedDiscount =
+          discountAllocations[index];
+
+        const netTotal = roundMoney(
+          item.lineTotal - allocatedDiscount
+        );
+
+        const itemGrossProfit = roundMoney(
+          netTotal - item.itemCost
+        );
+        
+        await requestResult(
+          saleItemsStore.add({
+            saleId,
+            productId: item.productId,
+            quantity: item.quantity,
+            unitPrice: item.price,
+            lineTotal: item.lineTotal,
+            allocatedDiscount,
+            netTotal,
+            itemCost: item.itemCost,
+            grossProfit: itemGrossProfit,
+            allocations: item.allocations,
+            date
+          })
+        );
+      }
+      
+      await addAudit(
+        transaction,
+        "create",
+        "sale",
+        saleId,
+        {
+          subtotal,
+          discount,
+          total,
+          costTotal,
+          grossProfit,
+          itemCount: prepared.length
+        }
+      );
+
+      return {
+        saleId,
+        subtotal,
+        discount,
+        total,
+        costTotal,
+        grossProfit
+      };
+    });
+  }
+  
+  // دریافت محموله‌های یک کالا
+  async function getProductLots(productId) {
+    const id = Number(productId);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new Error("شناسه کالا معتبر نیست.");
+    }
+
+    return runRead("lots", async transaction => {
+      const index = requireIndex(
+        transaction,
+        "lots",
+        "productId"
+      );
+
+      const lots = await requestResult(
+        index.getAll(id)
+      );
+
+      lots.sort(compareDates);
+      
+      return lots;
+    });
+  }
+
+  // دریافت گردش انبار یک کالا
+  async function getProductMovements(productId) {
+    const id = Number(productId);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new Error("شناسه کالا معتبر نیست.");
+    }
+
+    return runRead("stockMovements", async transaction => {
+      const index = requireIndex(
+        transaction,
+        "stockMovements",
+        "productId"
+      );
+      
+      const movements = await requestResult(
+        index.getAll(id)
+      );
+
+      movements.sort((a, b) => {
+        const dateA = String(a.date || "");
+        const dateB = String(b.date || "");
+
+        if (dateA < dateB) return -1;
+        if (dateA > dateB) return 1;
+
+        return Number(a.id || 0) - Number(b.id || 0);
+      });
+
+      return movements;
+    });
+  }
+
+  // API عمومی موتور انبار
+  window.RahmaniInventory = {
+    createPurchase,
+    createSale,
+    getProductLots,
+    getProductMovements
+  };
+
+})();
