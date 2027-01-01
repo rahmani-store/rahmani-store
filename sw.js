@@ -20,7 +20,7 @@ self.addEventListener("install", event => {
   );
 });
 
-// فعال‌سازی نسخه جدید و پاک‌کردن کش قدیمی
+// فعال‌سازی نسخه جدید و پاک‌کردن کش‌های قدیمی
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
@@ -47,44 +47,33 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    (async () => {
-      try {
-        // جست‌وجوی فایل در کش، بدون توجه به پارامترهای URL
-        const cached = await caches.match(
-          event.request,
-          { ignoreSearch: true }
-        );
-
+    caches.match(event.request, { ignoreSearch: true })
+      .then(cached => {
         if (cached) return cached;
 
-        // دریافت فایل از اینترنت
-        const response = await fetch(event.request);
+        return fetch(event.request).then(response => {
+          if (
+            response &&
+            response.status === 200 &&
+            response.type === "basic"
+          ) {
+            const copy = response.clone();
 
-        // فقط پاسخ عادی و موفق همین دامنه ذخیره شود
-        if (
-          response &&
-          response.status === 200 &&
-          response.type === "basic"
-        ) {
-          const copy = response.clone();
+            caches.open(CACHE_NAME).then(cache =>
+              cache.put(event.request, copy)
+            );
+          }
 
-          const cache = await caches.open(CACHE_NAME);
-
-          await cache.put(event.request, copy);
-        }
-
-        return response;
-
-      } catch (error) {
-        // اگر صفحه آفلاین درخواست شد، نسخه ذخیره‌شده را باز کن
+          return response;
+        });
+      })
+      .catch(async () => {
         if (event.request.mode === "navigate") {
           const offlinePage = await caches.match("./index.html");
-
           if (offlinePage) return offlinePage;
         }
 
-        throw error;
-      }
-    })()
+        throw new Error("این صفحه در حالت آفلاین در دسترس نیست.");
+      })
   );
 });
