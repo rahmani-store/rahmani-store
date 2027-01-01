@@ -1,6 +1,4 @@
-/* Rahmani Store - Service Worker */
-
-const CACHE_NAME = "rahmani-store-v5";
+const CACHE_NAME = "rahmani-store-v6";
 const CACHE_PREFIX = "rahmani-store-";
 
 const FILES_TO_CACHE = [
@@ -8,11 +6,9 @@ const FILES_TO_CACHE = [
   "./index.html",
   "./manifest.json",
   "./db.js",
-  "./backup.js",
-  "./logo.png"
+  "./backup.js"
 ];
 
-// نصب نسخه جدید برنامه
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
@@ -21,7 +17,6 @@ self.addEventListener("install", event => {
   );
 });
 
-// فعال‌سازی نسخه جدید و پاک‌سازی حافظه‌های قدیمی
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
@@ -39,7 +34,6 @@ self.addEventListener("activate", event => {
   );
 });
 
-// مدیریت درخواست‌ها و استفاده آفلاین
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
 
@@ -48,8 +42,10 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(event.request)
-      .then(response => {
+    caches.match(event.request).then(cached => {
+      if (cached) return cached;
+
+      return fetch(event.request).then(response => {
         if (response && response.status === 200) {
           const copy = response.clone();
 
@@ -59,7 +55,7 @@ self.addEventListener("fetch", event => {
         }
 
         return response;
-      })
-      .catch(() => caches.match(event.request))
+      });
+    })
   );
 });
