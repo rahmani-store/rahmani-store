@@ -1,4 +1,4 @@
-const CACHE_NAME = "rahmani-store-v3";
+const CACHE_NAME = "rahmani-store-v4";
 const CACHE_PREFIX = "rahmani-store-";
 
 const FILES_TO_CACHE = [
@@ -9,6 +9,7 @@ const FILES_TO_CACHE = [
   "./backup.js"
 ];
 
+// نصب نسخه جدید برنامه
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
@@ -17,21 +18,25 @@ self.addEventListener("install", event => {
   );
 });
 
+// فعال‌سازی نسخه جدید و حذف حافظه‌های قدیمی
 self.addEventListener("activate", event => {
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(
-        keys
-          .filter(key =>
-            key.startsWith(CACHE_PREFIX) &&
-            key !== CACHE_NAME
-          )
-          .map(key => caches.delete(key))
+    caches.keys()
+      .then(keys =>
+        Promise.all(
+          keys
+            .filter(key =>
+              key.startsWith(CACHE_PREFIX) &&
+              key !== CACHE_NAME
+            )
+            .map(key => caches.delete(key))
+        )
       )
-    ).then(() => self.clients.claim())
+      .then(() => self.clients.claim())
   );
 });
 
+// مدیریت درخواست‌ها برای استفاده آفلاین
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
 
