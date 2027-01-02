@@ -1,12 +1,14 @@
 "use strict";
 
-const CACHE_NAME = "rahmani-store-v12";
+const CACHE_NAME = "rahmani-store-v13";
 const CACHE_PREFIX = "rahmani-store-";
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./manifest.json",
+  "./icon-192.png",
+  "./icon-512.png",
   "./db.js",
   "./backup.js",
   "./inventory.js",
@@ -14,7 +16,6 @@ const FILES_TO_CACHE = [
   "./history.js"
 ];
 
-// نصب نسخه جدید برنامه
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
@@ -23,7 +24,6 @@ self.addEventListener("install", event => {
   );
 });
 
-// فعال‌سازی نسخه جدید و پاک‌کردن کش‌های قدیمی
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
@@ -41,7 +41,6 @@ self.addEventListener("activate", event => {
   );
 });
 
-// مدیریت درخواست‌ها و پشتیبانی آفلاین
 self.addEventListener("fetch", event => {
   const request = event.request;
 
@@ -80,7 +79,6 @@ self.addEventListener("fetch", event => {
       } catch (error) {
         if (request.mode === "navigate") {
           const offlinePage = await caches.match("./index.html");
-
           if (offlinePage) return offlinePage;
         }
 
