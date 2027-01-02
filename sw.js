@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "rahmani-store-v9";
+const CACHE_NAME = "rahmani-store-v10";
 const CACHE_PREFIX = "rahmani-store-";
 
 const FILES_TO_CACHE = [
