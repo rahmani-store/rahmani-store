@@ -1,4 +1,6 @@
-const CACHE_NAME = rahmani-store-v8
+"use strict";
+
+const CACHE_NAME = "rahmani-store-v9";
 const CACHE_PREFIX = "rahmani-store-";
 
 const FILES_TO_CACHE = [
@@ -8,7 +10,8 @@ const FILES_TO_CACHE = [
   "./db.js",
   "./backup.js",
   "./inventory.js",
-  "./transactions.js"
+  "./transactions.js",
+  "./history.js"
 ];
 
 // نصب نسخه جدید برنامه
@@ -70,10 +73,13 @@ self.addEventListener("fetch", event => {
       .catch(async () => {
         if (event.request.mode === "navigate") {
           const offlinePage = await caches.match("./index.html");
+
           if (offlinePage) return offlinePage;
         }
 
-        throw new Error("این صفحه در حالت آفلاین در دسترس نیست.");
+        throw new Error(
+          "این صفحه در حالت آفلاین در دسترس نیست."
+        );
       })
   );
 });
