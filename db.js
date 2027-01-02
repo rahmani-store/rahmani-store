@@ -1,4 +1,3 @@
-
 /* Rahmani Store - Database Version 2 */
 
 (() => {
@@ -11,19 +10,13 @@
     categories: {
       keyPath: "id",
       autoIncrement: true,
-      indexes: {
-        name: "name"
-      }
+      indexes: { name: "name" }
     },
-
     units: {
       keyPath: "id",
       autoIncrement: true,
-      indexes: {
-        name: "name"
-      }
+      indexes: { name: "name" }
     },
-
     lots: {
       keyPath: "id",
       autoIncrement: true,
@@ -32,7 +25,6 @@
         purchaseDate: "purchaseDate"
       }
     },
-
     stockMovements: {
       keyPath: "id",
       autoIncrement: true,
@@ -42,7 +34,6 @@
         sourceType: "sourceType"
       }
     },
-
     purchases: {
       keyPath: "id",
       autoIncrement: true,
@@ -51,7 +42,6 @@
         partyId: "partyId"
       }
     },
-
     purchaseItems: {
       keyPath: "id",
       autoIncrement: true,
@@ -60,7 +50,6 @@
         productId: "productId"
       }
     },
-
     sales: {
       keyPath: "id",
       autoIncrement: true,
@@ -69,7 +58,6 @@
         partyId: "partyId"
       }
     },
-
     saleItems: {
       keyPath: "id",
       autoIncrement: true,
@@ -78,7 +66,6 @@
         productId: "productId"
       }
     },
-
     returns: {
       keyPath: "id",
       autoIncrement: true,
@@ -87,7 +74,6 @@
         returnType: "returnType"
       }
     },
-
     returnItems: {
       keyPath: "id",
       autoIncrement: true,
@@ -96,15 +82,11 @@
         productId: "productId"
       }
     },
-
     parties: {
       keyPath: "id",
       autoIncrement: true,
-      indexes: {
-        name: "name"
-      }
+      indexes: { name: "name" }
     },
-
     payments: {
       keyPath: "id",
       autoIncrement: true,
@@ -114,15 +96,11 @@
         cashAccountId: "cashAccountId"
       }
     },
-
     cashAccounts: {
       keyPath: "id",
       autoIncrement: true,
-      indexes: {
-        name: "name"
-      }
+      indexes: { name: "name" }
     },
-
     expenses: {
       keyPath: "id",
       autoIncrement: true,
@@ -131,19 +109,14 @@
         category: "category"
       }
     },
-
     ownerWithdrawals: {
       keyPath: "id",
       autoIncrement: true,
-      indexes: {
-        date: "date"
-      }
+      indexes: { date: "date" }
     },
-
     settings: {
       keyPath: "key"
     },
-
     auditLog: {
       keyPath: "id",
       autoIncrement: true,
@@ -152,7 +125,6 @@
         entityType: "entityType"
       }
     },
-
     reminders: {
       keyPath: "id",
       autoIncrement: true,
@@ -161,20 +133,52 @@
         status: "status"
       }
     },
-
     appMeta: {
       keyPath: "key"
     }
   };
 
+  function createStore(database, transaction, name, config) {
+    let store;
+
+    if (!database.objectStoreNames.contains(name)) {
+      store = database.createObjectStore(name, {
+        keyPath: config.keyPath,
+        autoIncrement: config.autoIncrement === true
+      });
+    } else {
+      store = transaction.objectStore(name);
+    }
+
+    for (const [indexName, keyPath] of Object.entries(
+      config.indexes || {}
+    )) {
+      if (!store.indexNames.contains(indexName)) {
+        store.createIndex(indexName, keyPath, {
+          unique: false
+        });
+      }
+    }
+
+    return store;
+  }
+
   function openDatabase() {
     return new Promise((resolve, reject) => {
+      if (!window.indexedDB) {
+        reject(new Error(
+          "مرورگر از پایگاه داده محلی پشتیبانی نمی‌کند."
+        ));
+        return;
+      }
+
       const request = indexedDB.open(DB_NAME, DB_VERSION);
 
       request.onupgradeneeded = event => {
         const database = request.result;
+        const transaction = request.transaction;
 
-        // جدول قبلی کالاها حفظ می‌شود.
+        // حفظ جدول قدیمی کالاها
         if (!database.objectStoreNames.contains("products")) {
           database.createObjectStore("products", {
             keyPath: "id",
@@ -182,50 +186,40 @@
           });
         }
 
-        // ساخت جدول‌های جدید بدون حذف اطلاعات قبلی.
+        // ساخت جدول‌ها و شاخص‌ها بدون حذف اطلاعات
         for (const [name, config] of Object.entries(stores)) {
-          let store;
-
-          if (!database.objectStoreNames.contains(name)) {
-            store = database.createObjectStore(name, {
-              keyPath: config.keyPath,
-              autoIncrement: config.autoIncrement === true
-            });
-          } else {
-            store = request.transaction.objectStore(name);
-          }
-
-          for (const [indexName, keyPath] of Object.entries(
-            config.indexes || {}
-          )) {
-            if (!store.indexNames.contains(indexName)) {
-              store.createIndex(indexName, keyPath, {
-                unique: false
-              });
-            }
-          }
+          createStore(database, transaction, name, config);
         }
       };
 
       request.onsuccess = () => {
         const database = request.result;
 
-        database.onversionchange = () => database.close();
+        database.onversionchange = () => {
+          database.close();
+        };
 
         resolve(database);
       };
 
-      request.onerror = () => reject(request.error);
+      request.onerror = () => {
+        reject(
+          request.error ||
+          new Error("بازکردن پایگاه داده ناموفق بود.")
+        );
+      };
 
       request.onblocked = () => {
-        reject(new Error("Database upgrade is blocked."));
+        reject(new Error(
+          "ارتقای پایگاه داده مسدود شده است. صفحه‌های دیگر برنامه را ببند."
+        ));
       };
     });
   }
 
-  window.RahmaniDB = {
+  window.RahmaniDB = Object.freeze({
     open: openDatabase,
     name: DB_NAME,
     version: DB_VERSION
-  };
+  });
 })();
