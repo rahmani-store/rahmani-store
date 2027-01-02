@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "rahmani-store-v13";
+const CACHE_NAME = "rahmani-store-v15";
 const CACHE_PREFIX = "rahmani-store-";
 
 const FILES_TO_CACHE = [
@@ -15,7 +15,6 @@ const FILES_TO_CACHE = [
   "./transactions.js",
   "./history.js"
 ];
-
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
