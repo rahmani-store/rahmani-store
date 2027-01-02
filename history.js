@@ -1,905 +1,688 @@
-/* Rahmani Store - History, Profit and Expenses */
+/* Rahmani Store - FIFO Inventory Engine */
 
 (() => {
   "use strict";
 
-  const $ = id => document.getElementById(id);
+  const EPSILON = 0.000001;
 
-  let invoices = [];
-  let products = [];
-  let productMap = new Map();
-  let expenses = [];
-  let currentFilter = "all";
-
-  const money = value =>
-    new Intl.NumberFormat("fa-AF", {
-      maximumFractionDigits: 2
-    }).format(Number(value) || 0) + " افغانی";
-
-  const number = value =>
-    new Intl.NumberFormat("fa-AF", {
-      maximumFractionDigits: 3
-    }).format(Number(value) || 0);
-
-  function toTime(value) {
-    const time = new Date(value || 0).getTime();
-    return Number.isNaN(time) ? 0 : time;
+  function openDB() {
+    if (!window.RahmaniDB || typeof window.RahmaniDB.open !== "function") {
+      throw new Error("موتور پایگاه داده RahmaniDB پیدا نشد.");
+    }
+    return window.RahmaniDB.open();
   }
 
-  function dateText(value) {
-    if (!value) return "—";
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) return "—";
-
-    return new Intl.DateTimeFormat("fa-AF", {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    }).format(date);
-  }
-
-  function todayValue() {
-    const date = new Date();
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-
-    return `${year}-${month}-${day}`;
-  }
-
-  function invoiceNumber(record) {
-    return String(
-      record.invoiceNo ??
-      record.invoiceNumber ??
-      "بدون شماره"
-    );
-  }
-
-  function readAll(store) {
+  function requestResult(request) {
     return new Promise((resolve, reject) => {
-      const request = store.getAll();
-
-      request.onsuccess = () =>
-        resolve(request.result || []);
-
-      request.onerror = () =>
-        reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(
+        request.error || new Error("خطا در درخواست پایگاه داده.")
+      );
     });
   }
 
-  async function loadData() {
-    const db = await window.RahmaniDB.open();
+  function transactionDone(transaction) {
+    return new Promise((resolve, reject) => {
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(
+        transaction.error || new Error("تراکنش لغو شد.")
+      );
+      transaction.onerror = () => {};
+    });
+  }
+
+  function roundQuantity(value) {
+    return Math.round((value + Number.EPSILON) * 1000000) / 1000000;
+  }
+
+  function roundMoney(value) {
+    return Math.round((value + Number.EPSILON) * 100) / 100;
+  }
+
+  function toCents(value) {
+    return Math.round(roundMoney(value) * 100);
+  }
+
+  function fromCents(value) {
+    return value / 100;
+  }
+
+  function validNumber(value, label, allowZero = false) {
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < 0 || (!allowZero && number <= 0)) {
+      throw new Error(`${label} معتبر نیست.`);
+    }
+    return number;
+  }
+
+  function normalizeDate(value) {
+    const date = value ? new Date(value) : new Date();
+    if (Number.isNaN(date.getTime())) {
+      throw new Error("تاریخ واردشده معتبر نیست.");
+    }
+    return date.toISOString();
+  }
+
+  function compareDates(a, b) {
+    const dateA = String(a.purchaseDate || a.date || a.createdAt || "");
+    const dateB = String(b.purchaseDate || b.date || b.createdAt || "");
+    if (dateA < dateB) return -1;
+    if (dateA > dateB) return 1;
+    return Number(a.id || 0) - Number(b.id || 0);
+  }
+
+  function requireIndex(transaction, storeName, indexName) {
+    const store = transaction.objectStore(storeName);
+    if (!store.indexNames.contains(indexName)) {
+      throw new Error(`نمایه ${indexName} در جدول ${storeName} موجود نیست. ساختار db.js را بررسی کن.`);
+    }
+    return store.index(indexName);
+  }
+
+  async function runTransaction(storeNames, work) {
+    const db = await openDB();
+    let transaction;
+    let done;
 
     try {
-      const names = [
-        "purchases",
-        "purchaseItems",
-        "sales",
-        "saleItems",
-        "products",
-        "expenses"
-      ];
-
-      for (const name of names) {
+      for (const name of storeNames) {
         if (!db.objectStoreNames.contains(name)) {
-          throw new Error(`جدول ${name} پیدا نشد.`);
+          throw new Error(`جدول مورد نیاز ${name} در پایگاه داده موجود نیست.`);
         }
       }
 
-      return await new Promise((resolve, reject) => {
-        const tx = db.transaction(names, "readonly");
+      transaction = db.transaction(storeNames, "readwrite");
+      done = transactionDone(transaction);
+      const result = await work(transaction);
+      await done;
+      return result;
 
-        const requests = [
-          readAll(tx.objectStore("purchases")),
-          readAll(tx.objectStore("purchaseItems")),
-          readAll(tx.objectStore("sales")),
-          readAll(tx.objectStore("saleItems")),
-          readAll(tx.objectStore("products")),
-          readAll(tx.objectStore("expenses"))
-        ];
-
-        let results;
-        let requestError = null;
-
-        Promise.all(requests)
-          .then(value => {
-            results = value;
-          })
-          .catch(error => {
-            requestError = error;
-          });
-
-        tx.oncomplete = () => {
-          if (requestError) {
-            reject(requestError);
-          } else if (results) {
-            resolve(results);
-          } else {
-            reject(new Error("دریافت اطلاعات کامل نشد."));
-          }
-        };
-
-        tx.onerror = () =>
-          reject(tx.error || new Error("خطا در خواندن اطلاعات."));
-
-        tx.onabort = () =>
-          reject(tx.error || new Error("خواندن اطلاعات لغو شد."));
-      });
+    } catch (error) {
+      if (transaction) {
+        try {
+          transaction.abort();
+        } catch (_) {}
+      }
+      if (done) {
+        try {
+          await done;
+        } catch (_) {}
+      }
+      throw error;
 
     } finally {
       db.close();
     }
   }
 
-  function createSection() {
-    if ($("historySection")) return;
-
-    const transactionSection = $("transactionsSection");
-
-    if (!transactionSection) {
-      throw new Error("بخش خرید و فروش پیدا نشد.");
-    }
-
-    const section = document.createElement("section");
-
-    section.className = "card";
-    section.id = "historySection";
-
-    section.innerHTML = `
-      <h3>گزارش مالی و تاریخچه</h3>
-
-      <div id="profitSummary"
-           style="background:#eaf3f5;border-radius:12px;padding:14px;margin-bottom:14px">
-
-        <div style="font-size:13px;color:#536a75;margin-bottom:8px">
-          مجموع سود ناخالص
-        </div>
-
-        <strong id="totalGrossProfit"
-                style="display:block;font-size:21px;color:#087e70">
-          ۰ افغانی
-        </strong>
-
-        <div style="font-size:13px;color:#536a75;margin-top:12px">
-          مجموع مصارف
-        </div>
-
-        <strong id="totalExpenses"
-                style="display:block;font-size:18px;color:#b45309">
-          ۰ افغانی
-        </strong>
-
-        <div style="font-size:13px;color:#536a75;margin-top:12px">
-          سود خالص پس از مصارف ثبت‌شده
-        </div>
-
-        <strong id="netProfit"
-                style="display:block;font-size:21px;color:#087e70">
-          ۰ افغانی
-        </strong>
-      </div>
-
-      <div id="profitChart"
-           style="border:1px solid #e0e8eb;border-radius:12px;padding:13px;margin-bottom:18px">
-
-        <h3 style="font-size:15px;margin-bottom:12px">
-          نمودار سود ناخالص فاکتورهای فروش
-        </h3>
-
-        <div id="profitChartBody"></div>
-      </div>
-
-      <div id="expenseSection"
-           style="border:1px solid #e0e8eb;border-radius:12px;padding:13px;margin-bottom:18px">
-
-        <h3>ثبت مصارف فروشگاه</h3>
-
-        <form id="expenseForm">
-
-          <label for="expenseDate">تاریخ مصرف</label>
-          <input id="expenseDate" type="date" required>
-
-          <label for="expenseCategory">نوع مصرف</label>
-          <select id="expenseCategory" required>
-            <option value="">انتخاب نوع مصرف</option>
-            <option value="کرایه">کرایه</option>
-            <option value="انتقال">انتقال و باربری</option>
-            <option value="برق">برق</option>
-            <option value="آب">آب</option>
-            <option value="معاش">معاش کارمند</option>
-            <option value="تعمیرات">تعمیرات</option>
-            <option value="بسته‌بندی">بسته‌بندی</option>
-            <option value="سایر">سایر مصارف</option>
-          </select>
-
-          <label for="expenseAmount">مبلغ مصرف (افغانی)</label>
-          <input id="expenseAmount"
-                 type="number"
-                 min="0.01"
-                 step="0.01"
-                 required
-                 placeholder="مبلغ را وارد کنید">
-
-          <label for="expenseNote">توضیحات</label>
-          <input id="expenseNote"
-                 type="text"
-                 maxlength="250"
-                 placeholder="توضیح اختیاری">
-
-          <button type="submit">ثبت مصرف</button>
-        </form>
-
-        <p id="expenseStatus" class="status"></p>
-
-        <h3>فهرست مصارف</h3>
-        <div id="expenseList"></div>
-      </div>
-
-      <h3>تاریخچه فاکتورها</h3>
-
-      <input id="historySearch"
-             type="search"
-             placeholder="جست‌وجوی شماره فاکتور یا نام کالا...">
-
-      <div class="actions">
-        <button type="button" id="historyAll" class="small">
-          همه
-        </button>
-
-        <button type="button"
-                id="historyPurchases"
-                class="small secondary">
-          خریدها
-        </button>
-
-        <button type="button"
-                id="historySales"
-                class="small secondary">
-          فروش‌ها
-        </button>
-      </div>
-
-      <p id="historyStatus" class="status"></p>
-      <div id="historyList"></div>
-    `;
-
-    transactionSection.insertAdjacentElement("afterend", section);
-
-    $("expenseDate").value = todayValue();
-  }
-
-  function getProductName(productId) {
-    const product = productMap.get(Number(productId));
-
-    return product
-      ? product.name
-      : `کالای شماره ${productId}`;
-  }
-
-  function makeElement(tag, className, text) {
-    const element = document.createElement(tag);
-
-    if (className) element.className = className;
-    if (text !== undefined) element.textContent = text;
-
-    return element;
-  }
-
-  function getItems(invoice) {
-    return invoice.items || [];
-  }
-
-  function getInvoiceProfit(invoice) {
-    if (
-      invoice.grossProfit !== undefined &&
-      invoice.grossProfit !== null
-    ) {
-      return Number(invoice.grossProfit) || 0;
-    }
-
-    return getItems(invoice).reduce(
-      (sum, item) =>
-        sum + (Number(item.grossProfit) || 0),
-      0
-    );
-  }
-
-  function getTotalGrossProfit() {
-    return invoices
-      .filter(invoice => invoice.type === "sale")
-      .reduce(
-        (sum, invoice) => sum + getInvoiceProfit(invoice),
-        0
-      );
-  }
-
-  function getTotalExpenses() {
-    return expenses.reduce(
-      (sum, expense) =>
-        sum + (Number(expense.amount) || 0),
-      0
-    );
-  }
-
-  function renderProfitSummary() {
-    const gross = getTotalGrossProfit();
-    const expenseTotal = getTotalExpenses();
-    const net = gross - expenseTotal;
-
-    $("totalGrossProfit").textContent = money(gross);
-    $("totalExpenses").textContent = money(expenseTotal);
-    $("netProfit").textContent = money(net);
-
-    $("totalGrossProfit").style.color =
-      gross < 0 ? "#b42318" : "#087e70";
-
-    $("netProfit").style.color =
-      net < 0 ? "#b42318" : "#087e70";
-  }
-
-  function renderProfitChart() {
-    const chartBody = $("profitChartBody");
-
-    if (!chartBody) return;
-
-    const sales = invoices.filter(
-      invoice => invoice.type === "sale"
-    );
-
-    chartBody.innerHTML = "";
-
-    if (!sales.length) {
-      chartBody.appendChild(
-        makeElement(
-          "p",
-          "empty",
-          "هنوز فاکتور فروشی ثبت نشده است."
-        )
-      );
-
-      return;
-    }
-
-    const sortedSales = [...sales].sort(
-      (a, b) =>
-        toTime(a.date || a.createdAt) -
-        toTime(b.date || b.createdAt)
-    );
-
-    const maxProfit = Math.max(
-      ...sortedSales.map(invoice =>
-        Math.max(0, getInvoiceProfit(invoice))
-      ),
-      0
-    );
-
-    sortedSales.forEach(invoice => {
-      const profit = getInvoiceProfit(invoice);
-      const row = document.createElement("div");
-
-      row.style.marginBottom = "15px";
-
-      const heading = document.createElement("div");
-
-      heading.style.display = "flex";
-      heading.style.justifyContent = "space-between";
-      heading.style.gap = "8px";
-      heading.style.flexWrap = "wrap";
-      heading.style.fontSize = "12px";
-      heading.style.marginBottom = "6px";
-
-      const invoiceLabel = makeElement(
-        "strong",
-        "",
-        invoiceNumber(invoice)
-      );
-
-      const profitLabel = makeElement(
-        "span",
-        "",
-        money(profit)
-      );
-
-      profitLabel.style.color =
-        profit < 0 ? "#b42318" : "#087e70";
-
-      profitLabel.style.fontWeight = "bold";
-
-      heading.append(invoiceLabel, profitLabel);
-
-      const track = document.createElement("div");
-
-      track.style.width = "100%";
-      track.style.height = "13px";
-      track.style.background = "#eaf0f2";
-      track.style.borderRadius = "20px";
-      track.style.overflow = "hidden";
-
-      const bar = document.createElement("div");
-
-      const percentage = maxProfit > 0
-        ? Math.max(0, profit) / maxProfit * 100
-        : 0;
-
-      bar.style.width = percentage + "%";
-      bar.style.height = "100%";
-      bar.style.background =
-        profit < 0 ? "#b42318" : "#087e70";
-      bar.style.borderRadius = "20px";
-      bar.style.minWidth = profit > 0 ? "3px" : "0";
-
-      track.appendChild(bar);
-
-      const date = makeElement(
-        "div",
-        "",
-        dateText(invoice.date || invoice.createdAt)
-      );
-
-      date.style.fontSize = "11px";
-      date.style.color = "#70838b";
-      date.style.marginTop = "5px";
-
-      row.append(heading, track, date);
-      chartBody.appendChild(row);
-    });
-  }
-    function renderDetails(invoice, container) {
-    const items = getItems(invoice);
-
-    if (!items.length) {
-      container.appendChild(
-        makeElement("p", "empty", "اقلام این فاکتور ثبت نشده است.")
-      );
-      return;
-    }
-
-    items.forEach(item => {
-      const row = makeElement("div", "product");
-
-      const name = makeElement(
-        "strong",
-        "",
-        getProductName(item.productId)
-      );
-
-      const unitPrice =
-        invoice.type === "purchase"
-          ? item.unitCost ?? item.price
-          : item.unitPrice ?? item.price;
-
-      const lineTotal =
-        item.total ??
-        item.netTotal ??
-        item.lineTotal ??
-        Number(item.quantity) * Number(unitPrice || 0);
-
-      const info = makeElement(
-        "p",
-        "",
-        `مقدار: ${number(item.quantity)} | قیمت واحد: ${money(unitPrice)} | مبلغ خالص: ${money(lineTotal)}`
-      );
-
-      row.append(name, info);
-
-      if (invoice.type === "sale") {
-        const itemCost =
-          item.costOfGoods ??
-          item.itemCost ??
-          0;
-
-        row.append(
-          makeElement(
-            "p",
-            "",
-            `بهای تمام‌شده: ${money(itemCost)} | سود: ${money(item.grossProfit)}`
-          )
-        );
-      }
-
-      container.appendChild(row);
-    });
-  }
-
-  function renderInvoices() {
-    const list = $("historyList");
-
-    if (!list) return;
-
-    const query = $("historySearch")
-      .value
-      .trim()
-      .toLowerCase();
-
-    list.innerHTML = "";
-
-    const filtered = invoices.filter(invoice => {
-      if (
-        currentFilter !== "all" &&
-        invoice.type !== currentFilter
-      ) {
-        return false;
-      }
-
-      if (!query) return true;
-
-      const searchable = [
-        invoiceNumber(invoice),
-        invoice.note || "",
-        ...getItems(invoice).map(item =>
-          getProductName(item.productId)
-        )
-      ].join(" ").toLowerCase();
-
-      return searchable.includes(query);
-    });
-
-    if (!filtered.length) {
-      list.appendChild(
-        makeElement("p", "empty", "فاکتوری پیدا نشد.")
-      );
-      return;
-    }
-
-    filtered.forEach(invoice => {
-      const card = makeElement("div", "product");
-      const heading = makeElement("div", "product-top");
-
-      const title = makeElement(
-        "strong",
-        "",
-        `${invoice.type === "purchase" ? "خرید" : "فروش"} — ${invoiceNumber(invoice)}`
-      );
-
-      const date = makeElement(
-        "span",
-        "",
-        dateText(invoice.date || invoice.createdAt)
-      );
-
-      heading.append(title, date);
-
-      const total = makeElement(
-        "p",
-        "",
-        `مبلغ فاکتور: ${money(invoice.total)}`
-      );
-
-      const detailsButton = makeElement(
-        "button",
-        "small secondary",
-        "مشاهده جزئیات"
-      );
-
-      detailsButton.type = "button";
-
-      const details = makeElement("div", "hidden");
-
-      detailsButton.addEventListener("click", () => {
-        const hidden = details.classList.toggle("hidden");
-
-        detailsButton.textContent = hidden
-          ? "مشاهده جزئیات"
-          : "بستن جزئیات";
-      });
-
-      renderDetails(invoice, details);
-
-      if (invoice.type === "sale") {
-        details.append(
-          makeElement(
-            "p",
-            "",
-            `بهای تمام‌شده کل: ${money(invoice.costTotal)}`
-          ),
-          makeElement(
-            "p",
-            "",
-            `سود ناخالص: ${money(getInvoiceProfit(invoice))}`
-          )
-        );
-      }
-
-      if (Number(invoice.discount || 0) > 0) {
-        details.appendChild(
-          makeElement(
-            "p",
-            "",
-            `تخفیف: ${money(invoice.discount)}`
-          )
-        );
-      }
-
-      if (invoice.note) {
-        details.appendChild(
-          makeElement("p", "", `یادداشت: ${invoice.note}`)
-        );
-      }
-
-      card.append(heading, total, detailsButton, details);
-      list.appendChild(card);
-    });
-  }
-
-  function renderExpenses() {
-    const list = $("expenseList");
-
-    if (!list) return;
-
-    list.innerHTML = "";
-
-    const sorted = [...expenses].sort(
-      (a, b) =>
-        toTime(b.date || b.createdAt) -
-        toTime(a.date || a.createdAt)
-    );
-
-    if (!sorted.length) {
-      list.appendChild(
-        makeElement("p", "empty", "هنوز مصرفی ثبت نشده است.")
-      );
-      return;
-    }
-
-    sorted.forEach(expense => {
-      const card = makeElement("div", "product");
-      const heading = makeElement("div", "product-top");
-
-      heading.append(
-        makeElement(
-          "strong",
-          "",
-          expense.category || "مصرف دیگر"
-        ),
-        makeElement(
-          "span",
-          "",
-          dateText(expense.date || expense.createdAt)
-        )
-      );
-
-      card.append(
-        heading,
-        makeElement(
-          "p",
-          "",
-          `مبلغ: ${money(expense.amount)}`
-        )
-      );
-
-      if (expense.note) {
-        card.appendChild(
-          makeElement("p", "", `توضیحات: ${expense.note}`)
-        );
-      }
-
-      list.appendChild(card);
-    });
-  }
-
-  async function saveExpense(event) {
-    event.preventDefault();
-
-    const status = $("expenseStatus");
-    const button = $("expenseForm").querySelector(
-      'button[type="submit"]'
-    );
-
-    const date = $("expenseDate").value;
-    const category = $("expenseCategory").value;
-    const amount = Number($("expenseAmount").value);
-    const note = $("expenseNote").value.trim();
-
-    if (
-      !date ||
-      !category ||
-      !Number.isFinite(amount) ||
-      amount <= 0
-    ) {
-      status.style.color = "#b42318";
-      status.textContent =
-        "تاریخ، نوع مصرف و مبلغ معتبر را وارد کنید.";
-      return;
-    }
-
-    button.disabled = true;
-    status.style.color = "#536a75";
-    status.textContent = "در حال ثبت مصرف...";
-
-    let db;
+  async function runRead(storeName, work) {
+    const db = await openDB();
+    let transaction;
+    let done;
 
     try {
-      db = await window.RahmaniDB.open();
-
-      if (!db.objectStoreNames.contains("expenses")) {
-        throw new Error("جدول مصارف پیدا نشد.");
+      if (!db.objectStoreNames.contains(storeName)) {
+        throw new Error(`جدول ${storeName} موجود نیست.`);
       }
 
-      await new Promise((resolve, reject) => {
-        const tx = db.transaction("expenses", "readwrite");
-        const store = tx.objectStore("expenses");
-
-        store.add({
-          date: `${date}T12:00:00`,
-          category,
-          amount,
-          note,
-          createdAt: new Date().toISOString()
-        });
-
-        tx.oncomplete = resolve;
-
-        tx.onerror = () =>
-          reject(tx.error || new Error("ثبت مصرف ناموفق بود."));
-
-        tx.onabort = () =>
-          reject(tx.error || new Error("ثبت مصرف لغو شد."));
-      });
-
-      $("expenseForm").reset();
-      $("expenseDate").value = todayValue();
-
-      await refresh();
-
-      status.style.color = "#087e70";
-      status.textContent = "مصرف با موفقیت ثبت شد.";
+      transaction = db.transaction([storeName], "readonly");
+      done = transactionDone(transaction);
+      const result = await work(transaction);
+      await done;
+      return result;
 
     } catch (error) {
-      console.error(error);
-
-      status.style.color = "#b42318";
-      status.textContent =
-        "خطا در ثبت مصرف: " +
-        (error.message || "خطای ناشناخته");
+      if (done) {
+        try {
+          await done;
+        } catch (_) {}
+      }
+      throw error;
 
     } finally {
-      if (db) db.close();
-      button.disabled = false;
+      db.close();
     }
   }
 
-  async function refresh() {
-    const status = $("historyStatus");
-
-    if (status) {
-      status.textContent = "در حال دریافت اطلاعات...";
+  function normalizeItems(items, priceField) {
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new Error("فاکتور باید دست‌کم یک کالا داشته باشد.");
     }
 
-    const [
-      purchases,
-      purchaseItems,
-      sales,
-      saleItems,
-      productRecords,
-      expenseRecords
-    ] = await loadData();
+    const seen = new Set();
 
-    products = productRecords;
+    return items.map((item, index) => {
+      const productId = Number(item.productId);
 
-    productMap = new Map(
-      products.map(product => [
-        Number(product.id),
-        product
-      ])
-    );
+      if (!Number.isInteger(productId) || productId <= 0) {
+        throw new Error(`شناسه کالای ردیف ${index + 1} معتبر نیست.`);
+      }
 
-    expenses = expenseRecords;
+      if (seen.has(productId)) {
+        throw new Error("یک کالا را در یک فاکتور دوبار وارد نکن؛ مقدار آن را در همان ردیف جمع کن.");
+      }
 
-    invoices = [
-      ...purchases.map(record => ({
-        ...record,
-        type: "purchase",
-        items: purchaseItems.filter(
-          item =>
-            Number(item.purchaseId) === Number(record.id)
-        )
-      })),
+      seen.add(productId);
 
-      ...sales.map(record => ({
-        ...record,
-        type: "sale",
-        items: saleItems.filter(
-          item =>
-            Number(item.saleId) === Number(record.id)
-        )
-      }))
+      const quantity = roundQuantity(validNumber(item.quantity, "تعداد"));
+      const price = Number(item[priceField] ?? item.price);
+
+      if (!Number.isFinite(price) || price < 0) {
+        throw new Error(`قیمت ردیف ${index + 1} معتبر نیست.`);
+      }
+
+      return {
+        productId,
+        quantity,
+        price: Math.round((price + Number.EPSILON) * 10000) / 10000
+      };
+    });
+  }
+
+  function normalizeInvoiceNumber(input) {
+    const value = input.invoiceNo ?? input.invoiceNumber ?? "";
+    const invoiceNo = String(value).trim();
+    return invoiceNo || null;
+  }
+
+  async function addAudit(transaction, action, entityType, entityId, details) {
+    const store = transaction.objectStore("auditLog");
+
+    await requestResult(store.add({
+      action,
+      entityType,
+      entityId,
+      details: details || {},
+      date: new Date().toISOString()
+    }));
+  }
+
+  async function ensureOpeningLot(
+    product, productId, lotsStore, movementsStore, date
+  ) {
+    const lotsIndex = lotsStore.index("productId");
+    const existingLots = await requestResult(lotsIndex.getAll(productId));
+
+    const productStock = roundQuantity(Number(product.stock || 0));
+
+    if (!Number.isFinite(productStock) || productStock < 0) {
+      throw new Error(`موجودی کالای «${product.name || productId}» معتبر نیست.`);
+    }
+
+    const lotStock = roundQuantity(existingLots.reduce(
+      (sum, lot) => sum + Number(lot.remainingQuantity || 0), 0
+    ));
+
+    if (lotStock > productStock + EPSILON) {
+      throw new Error(
+        `موجودی محموله‌های کالای «${product.name || productId}» از موجودی ثبت‌شده بیشتر است. ابتدا مغایرت موجودی را بررسی کن.`
+      );
+    }
+
+    if (productStock > lotStock + EPSILON) {
+      const missingQuantity = roundQuantity(productStock - lotStock);
+      const unitCost = Number(product.buy || 0);
+
+      if (!Number.isFinite(unitCost) || unitCost < 0) {
+        throw new Error(`بهای تمام‌شده افتتاحیه کالای «${product.name || productId}» معتبر نیست.`);
+      }
+
+      const openingDate = normalizeDate(product.createdAt || date);
+
+      const openingLot = {
+        productId,
+        purchaseId: null,
+        purchaseItemId: null,
+        sourceType: "opening",
+        sourceId: null,
+        purchaseDate: openingDate,
+        originalQuantity: missingQuantity,
+        remainingQuantity: missingQuantity,
+        unitCost,
+        totalCost: roundMoney(missingQuantity * unitCost),
+        createdAt: new Date().toISOString()
+      };
+
+      const lotId = await requestResult(lotsStore.add(openingLot));
+      openingLot.id = lotId;
+
+      await requestResult(movementsStore.add({
+        productId,
+        movementType: "in",
+        sourceType: "opening",
+        sourceId: lotId,
+        quantity: missingQuantity,
+        unitCost,
+        totalCost: openingLot.totalCost,
+        date: openingDate,
+        note: "ثبت محموله افتتاحیه برای موجودی قبلی"
+      }));
+
+      existingLots.push(openingLot);
+    }
+
+    existingLots.sort(compareDates);
+    return existingLots;
+  }
+
+  async function createPurchase(input) {
+    if (!input || typeof input !== "object") {
+      throw new Error("اطلاعات فاکتور خرید معتبر نیست.");
+    }
+
+    const items = normalizeItems(input.items, "unitCost");
+    const date = normalizeDate(input.date);
+    const invoiceNo = normalizeInvoiceNumber(input);
+
+    const storeNames = [
+      "products", "purchases", "purchaseItems", "lots",
+      "stockMovements", "auditLog"
     ];
 
-    invoices.sort(
-      (a, b) =>
-        toTime(b.date || b.createdAt) -
-        toTime(a.date || a.createdAt)
-    );
+    return runTransaction(storeNames, async transaction => {
+      const productsStore = transaction.objectStore("products");
+      const purchasesStore = transaction.objectStore("purchases");
+      const purchaseItemsStore = transaction.objectStore("purchaseItems");
+      const lotsStore = transaction.objectStore("lots");
+      const movementsStore = transaction.objectStore("stockMovements");
 
-    if (status) {
-      status.textContent =
-        `تعداد فاکتورها: ${number(invoices.length)}`;
+      requireIndex(transaction, "lots", "productId");
+
+      let subtotal = 0;
+      const prepared = [];
+
+      for (const item of items) {
+        const product = await requestResult(productsStore.get(item.productId));
+
+        if (!product) {
+          throw new Error(`کالای با شناسه ${item.productId} پیدا نشد.`);
+        }
+
+        const productLots = await ensureOpeningLot(
+          product, item.productId, lotsStore, movementsStore, date
+        );
+
+        const lineTotal = roundMoney(item.quantity * item.price);
+        subtotal = roundMoney(subtotal + lineTotal);
+        prepared.push({ ...item, product, productLots, lineTotal });
+      }
+
+      const discount = roundMoney(validNumber(input.discount || 0, "تخفیف", true));
+
+      if (discount > subtotal) {
+        throw new Error("تخفیف خرید نمی‌تواند از جمع فاکتور بیشتر باشد.");
+      }
+
+      const total = roundMoney(subtotal - discount);
+
+      const purchaseId = await requestResult(purchasesStore.add({
+        invoiceNo,
+        invoiceNumber: invoiceNo,
+        partyId: input.partyId ? Number(input.partyId) : null,
+        date,
+        subtotal,
+        discount,
+        total,
+        note: input.note || "",
+        createdAt: new Date().toISOString()
+      }));
+
+      for (const item of prepared) {
+        const purchaseItemId = await requestResult(purchaseItemsStore.add({
+          purchaseId,
+          productId: item.productId,
+          quantity: item.quantity,
+          unitCost: item.price,
+          lineTotal: item.lineTotal,
+          date
+        }));
+
+        const lot = {
+          productId: item.productId,
+          purchaseId,
+          purchaseItemId,
+          sourceType: "purchase",
+          sourceId: purchaseId,
+          purchaseDate: date,
+          originalQuantity: item.quantity,
+          remainingQuantity: item.quantity,
+          unitCost: item.price,
+          totalCost: item.lineTotal,
+          createdAt: new Date().toISOString()
+        };
+
+        const lotId = await requestResult(lotsStore.add(lot));
+        const product = item.product;
+
+        product.stock = roundQuantity(Number(product.stock || 0) + item.quantity);
+        product.buy = item.price;
+        product.updatedAt = new Date().toISOString();
+
+        await requestResult(productsStore.put(product));
+
+        await requestResult(movementsStore.add({
+          productId: item.productId,
+          movementType: "in",
+          sourceType: "purchase",
+          sourceId: purchaseId,
+          lotId,
+          quantity: item.quantity,
+          unitCost: item.price,
+          totalCost: item.lineTotal,
+          date
+        }));
+      }
+
+      await addAudit(transaction, "create", "purchase", purchaseId, {
+        invoiceNo,
+        subtotal,
+        discount,
+        total,
+        itemCount: prepared.length
+      });
+
+      return { purchaseId, subtotal, discount, total, invoiceNo };
+    });
+  }
+    function allocateDiscount(items, discount, subtotal) {
+    const allocations = items.map(() => 0);
+    const discountCents = toCents(discount);
+    const subtotalCents = toCents(subtotal);
+
+    if (discountCents === 0) return allocations;
+
+    if (subtotalCents <= 0 || discountCents > subtotalCents) {
+      throw new Error("تخفیف فاکتور معتبر نیست.");
     }
 
-    renderProfitSummary();
-    renderProfitChart();
-    renderExpenses();
-    renderInvoices();
-  }
+    const rows = items
+      .map((item, index) => ({
+        index,
+        lineCents: toCents(item.lineTotal)
+      }))
+      .filter(row => row.lineCents > 0)
+      .map(row => {
+        const exact = discountCents * row.lineCents / subtotalCents;
+        const base = Math.floor(exact);
 
-  function setFilter(filter) {
-    currentFilter = filter;
+        return {
+          ...row,
+          cents: Math.min(base, row.lineCents),
+          remainder: exact - base
+        };
+      });
 
-    $("historyAll").className =
-      filter === "all"
-        ? "small"
-        : "small secondary";
+    let used = 0;
 
-    $("historyPurchases").className =
-      filter === "purchase"
-        ? "small"
-        : "small secondary";
-
-    $("historySales").className =
-      filter === "sale"
-        ? "small"
-        : "small secondary";
-
-    renderInvoices();
-  }
-
-  async function init() {
-    createSection();
-
-    $("historySearch").addEventListener(
-      "input",
-      renderInvoices
-    );
-
-    $("historyAll").addEventListener(
-      "click",
-      () => setFilter("all")
-    );
-
-    $("historyPurchases").addEventListener(
-      "click",
-      () => setFilter("purchase")
-    );
-
-    $("historySales").addEventListener(
-      "click",
-      () => setFilter("sale")
-    );
-
-    $("expenseForm").addEventListener(
-      "submit",
-      saveExpense
-    );
-
-    await refresh();
-  }
-
-  function showError(error) {
-    console.error(error);
-
-    const status = $("historyStatus");
-
-    if (status) {
-      status.textContent =
-        "خطا در دریافت اطلاعات: " +
-        (error.message || "خطای ناشناخته");
+    for (const row of rows) {
+      allocations[row.index] = row.cents;
+      used += row.cents;
     }
+
+    let remaining = discountCents - used;
+
+    rows.sort((a, b) =>
+      b.remainder - a.remainder || a.index - b.index
+    );
+
+    while (remaining > 0) {
+      let progressed = false;
+
+      for (const row of rows) {
+        if (remaining === 0) break;
+
+        if (allocations[row.index] < row.lineCents) {
+          allocations[row.index] += 1;
+          remaining -= 1;
+          progressed = true;
+        }
+      }
+
+      if (!progressed) {
+        throw new Error("تخصیص تخفیف به ردیف‌های فاکتور ممکن نشد.");
+      }
+    }
+
+    return allocations.map(fromCents);
   }
 
-  window.RahmaniHistory = {
-    refresh
+  async function createSale(input) {
+    if (!input || typeof input !== "object") {
+      throw new Error("اطلاعات فاکتور فروش معتبر نیست.");
+    }
+
+    const items = normalizeItems(input.items, "unitPrice");
+    const date = normalizeDate(input.date);
+    const invoiceNo = normalizeInvoiceNumber(input);
+
+    const storeNames = [
+      "products", "sales", "saleItems", "lots",
+      "stockMovements", "auditLog"
+    ];
+
+    return runTransaction(storeNames, async transaction => {
+      const productsStore = transaction.objectStore("products");
+      const salesStore = transaction.objectStore("sales");
+      const saleItemsStore = transaction.objectStore("saleItems");
+      const lotsStore = transaction.objectStore("lots");
+      const movementsStore = transaction.objectStore("stockMovements");
+
+      requireIndex(transaction, "lots", "productId");
+
+      const prepared = [];
+      let subtotal = 0;
+
+      for (const item of items) {
+        const product = await requestResult(productsStore.get(item.productId));
+
+        if (!product) {
+          throw new Error(`کالای با شناسه ${item.productId} پیدا نشد.`);
+        }
+
+        if (product.active === false) {
+          throw new Error(`کالای «${product.name || item.productId}» غیرفعال است.`);
+        }
+
+        const productStock = roundQuantity(Number(product.stock || 0));
+
+        if (item.quantity > productStock + EPSILON) {
+          throw new Error(`موجودی کالای «${product.name || item.productId}» کافی نیست.`);
+        }
+
+        const productLots = await ensureOpeningLot(
+          product, item.productId, lotsStore, movementsStore, date
+        );
+
+        const lineTotal = roundMoney(item.quantity * item.price);
+        subtotal = roundMoney(subtotal + lineTotal);
+
+        prepared.push({
+          ...item,
+          product,
+          productLots,
+          lineTotal,
+          allocations: [],
+          itemCost: 0
+        });
+      }
+
+      const discount = roundMoney(validNumber(input.discount || 0, "تخفیف", true));
+
+      if (discount > subtotal) {
+        throw new Error("تخفیف فروش نمی‌تواند از جمع فاکتور بیشتر باشد.");
+      }
+
+      const discountAllocations = allocateDiscount(prepared, discount, subtotal);
+      const total = roundMoney(subtotal - discount);
+
+      let costTotal = 0;
+      const saleMovementIds = [];
+
+      for (const item of prepared) {
+        let remainingToSell = item.quantity;
+        item.productLots.sort(compareDates);
+
+        for (const lot of item.productLots) {
+          if (remainingToSell <= EPSILON) break;
+
+          const available = roundQuantity(Number(lot.remainingQuantity || 0));
+          if (available <= EPSILON) continue;
+
+          const taken = roundQuantity(Math.min(available, remainingToSell));
+          const allocationCost = roundMoney(taken * Number(lot.unitCost || 0));
+
+          lot.remainingQuantity = roundQuantity(available - taken);
+          if (lot.remainingQuantity < EPSILON) lot.remainingQuantity = 0;
+
+          await requestResult(lotsStore.put(lot));
+
+          item.allocations.push({
+            lotId: lot.id,
+            quantity: taken,
+            unitCost: Number(lot.unitCost || 0),
+            totalCost: allocationCost
+          });
+
+          item.itemCost = roundMoney(item.itemCost + allocationCost);
+          remainingToSell = roundQuantity(remainingToSell - taken);
+
+          const movementId = await requestResult(movementsStore.add({
+            productId: item.productId,
+            movementType: "out",
+            sourceType: "sale",
+            sourceId: null,
+            lotId: lot.id,
+            quantity: taken,
+            unitCost: Number(lot.unitCost || 0),
+            totalCost: allocationCost,
+            date
+          }));
+
+          saleMovementIds.push(movementId);
+        }
+
+        if (remainingToSell > EPSILON) {
+          throw new Error(`محموله کافی برای کالای «${item.product.name || item.productId}» وجود ندارد.`);
+        }
+
+        item.product.stock = roundQuantity(
+          Number(item.product.stock || 0) - item.quantity
+        );
+
+        if (item.product.stock < EPSILON) item.product.stock = 0;
+
+        item.product.updatedAt = new Date().toISOString();
+        await requestResult(productsStore.put(item.product));
+
+        costTotal = roundMoney(costTotal + item.itemCost);
+      }
+
+      const saleId = await requestResult(salesStore.add({
+        invoiceNo,
+        invoiceNumber: invoiceNo,
+        partyId: input.partyId ? Number(input.partyId) : null,
+        date,
+        subtotal,
+        discount,
+        total,
+        costTotal,
+        grossProfit: roundMoney(total - costTotal),
+        note: input.note || "",
+        createdAt: new Date().toISOString()
+      }));
+
+      for (let index = 0; index < prepared.length; index += 1) {
+        const item = prepared[index];
+        const allocatedDiscount = discountAllocations[index];
+        const netTotal = roundMoney(item.lineTotal - allocatedDiscount);
+
+        await requestResult(saleItemsStore.add({
+          saleId,
+          productId: item.productId,
+          quantity: item.quantity,
+          unitPrice: item.price,
+          lineTotal: item.lineTotal,
+          allocatedDiscount,
+          netTotal,
+          itemCost: item.itemCost,
+          grossProfit: roundMoney(netTotal - item.itemCost),
+          lotAllocations: item.allocations,
+          date
+        }));
+      }
+
+      for (const movementId of saleMovementIds) {
+        const movement = await requestResult(movementsStore.get(movementId));
+
+        if (movement) {
+          movement.sourceId = saleId;
+          await requestResult(movementsStore.put(movement));
+        }
+      }
+
+      await addAudit(transaction, "create", "sale", saleId, {
+        invoiceNo,
+        subtotal,
+        discount,
+        total,
+        costTotal,
+        grossProfit: roundMoney(total - costTotal),
+        itemCount: prepared.length
+      });
+
+      return {
+        saleId,
+        subtotal,
+        discount,
+        total,
+        costTotal,
+        grossProfit: roundMoney(total - costTotal),
+        invoiceNo
+      };
+    });
+  }
+
+  async function getProductLots(productId) {
+    const id = Number(productId);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new Error("شناسه کالا معتبر نیست.");
+    }
+
+    return runRead("lots", async transaction => {
+      const index = requireIndex(transaction, "lots", "productId");
+      const lots = await requestResult(index.getAll(id));
+      return lots.sort(compareDates);
+    });
+  }
+
+  async function getProductMovements(productId) {
+    const id = Number(productId);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new Error("شناسه کالا معتبر نیست.");
+    }
+
+    return runRead("stockMovements", async transaction => {
+      const index = requireIndex(transaction, "stockMovements", "productId");
+      const movements = await requestResult(index.getAll(id));
+
+      return movements.sort((a, b) => {
+        const dateA = String(a.date || "");
+        const dateB = String(b.date || "");
+
+        if (dateA < dateB) return -1;
+        if (dateA > dateB) return 1;
+
+        return Number(a.id || 0) - Number(b.id || 0);
+      });
+    });
+  }
+
+  window.RahmaniInventory = {
+    createPurchase,
+    createSale,
+    getProductLots,
+    getProductMovements
   };
-
-  if (document.readyState === "loading") {
-    document.addEventListener(
-      "DOMContentLoaded",
-      () => init().catch(showError),
-      { once: true }
-    );
-  } else {
-    init().catch(showError);
-  }
-
 })();
