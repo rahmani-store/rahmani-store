@@ -1,4 +1,4 @@
-/* Rahmani Store - Invoice History */
+/* Rahmani Store - Invoice History and Profit Chart */
 
 (() => {
   "use strict";
@@ -19,6 +19,13 @@
     new Intl.NumberFormat("fa-AF", {
       maximumFractionDigits: 3
     }).format(Number(value) || 0);
+
+  // تبدیل امن تاریخ به زمان
+  function toTime(value) {
+    const time = new Date(value || 0).getTime();
+
+    return Number.isNaN(time) ? 0 : time;
+  }
 
   function dateText(value) {
     if (!value) return "—";
@@ -115,6 +122,64 @@
     section.id = "historySection";
 
     section.innerHTML = `
+      <h3>گزارش سود و تاریخچه فاکتورها</h3>
+
+      <div id="profitSummary"
+           style="
+             background:#eaf3f5;
+             border-radius:12px;
+             padding:14px;
+             margin-bottom:14px;
+           ">
+
+        <div style="
+          font-size:13px;
+          color:#536a75;
+          margin-bottom:8px;
+        ">
+          مجموع سود ناخالص فروشگاه
+        </div>
+
+        <strong
+          id="totalGrossProfit"
+          style="
+            display:block;
+            font-size:22px;
+            color:#087e70;
+          "
+        >
+          ۰ افغانی
+        </strong>
+
+        <p
+          id="netProfitNote"
+          style="
+            font-size:12px;
+            line-height:1.8;
+            color:#536a75;
+            margin:9px 0 0;
+          "
+        >
+          سود خالص پس از تکمیل ثبت مصارف محاسبه خواهد شد.
+        </p>
+      </div>
+
+      <div
+        id="profitChart"
+        style="
+          border:1px solid #e0e8eb;
+          border-radius:12px;
+          padding:13px;
+          margin-bottom:18px;
+        "
+      >
+        <h3 style="font-size:15px;margin-bottom:12px">
+          نمودار سود ناخالص فاکتورهای فروش
+        </h3>
+
+        <div id="profitChartBody"></div>
+      </div>
+
       <h3>تاریخچه فاکتورها</h3>
 
       <input
@@ -182,7 +247,146 @@
     return invoice.items || [];
   }
 
-  function renderDetails(invoice, container) {
+  function getInvoiceProfit(invoice) {
+    if (
+      invoice.grossProfit !== undefined &&
+      invoice.grossProfit !== null
+    ) {
+      return Number(invoice.grossProfit) || 0;
+    }
+
+    return getItems(invoice).reduce(
+      (sum, item) =>
+        sum + (Number(item.grossProfit) || 0),
+      0
+    );
+  }
+
+  function renderProfitChart() {
+    const totalElement = $("totalGrossProfit");
+    const chartBody = $("profitChartBody");
+
+    if (!totalElement || !chartBody) return;
+
+    const sales = invoices.filter(
+      invoice => invoice.type === "sale"
+    );
+
+    const totalProfit = sales.reduce(
+      (sum, invoice) =>
+        sum + getInvoiceProfit(invoice),
+      0
+    );
+
+    totalElement.textContent = money(totalProfit);
+
+    totalElement.style.color =
+      totalProfit < 0 ? "#b42318" : "#087e70";
+
+    chartBody.innerHTML = "";
+
+    if (!sales.length) {
+      chartBody.appendChild(
+        makeElement(
+          "p",
+          "empty",
+          "هنوز فاکتور فروشی ثبت نشده است."
+        )
+      );
+
+      return;
+    }
+
+    // مرتب‌سازی امن فاکتورها بر اساس تاریخ
+    const sortedSales = [...sales].sort(
+      (a, b) =>
+        toTime(a.date || a.createdAt) -
+        toTime(b.date || b.createdAt)
+    );
+
+    const maxProfit = Math.max(
+      ...sortedSales.map(invoice =>
+        Math.max(0, getInvoiceProfit(invoice))
+      ),
+      0
+    );
+
+    sortedSales.forEach(invoice => {
+      const profit = getInvoiceProfit(invoice);
+
+      const row = document.createElement("div");
+
+      row.style.marginBottom = "15px";
+
+      const heading = document.createElement("div");
+
+      heading.style.display = "flex";
+      heading.style.justifyContent = "space-between";
+      heading.style.gap = "8px";
+      heading.style.flexWrap = "wrap";
+      heading.style.fontSize = "12px";
+      heading.style.marginBottom = "6px";
+
+      const invoiceLabel = makeElement(
+        "strong",
+        "",
+        invoiceNumber(invoice)
+      );
+
+      const profitLabel = makeElement(
+        "span",
+        "",
+        money(profit)
+      );
+
+      // سود مثبت سبز و سود منفی قرمز
+      profitLabel.style.color =
+        profit < 0 ? "#b42318" : "#087e70";
+
+      profitLabel.style.fontWeight = "bold";
+
+      heading.append(invoiceLabel, profitLabel);
+
+      const track = document.createElement("div");
+
+      track.style.width = "100%";
+      track.style.height = "13px";
+      track.style.background = "#eaf0f2";
+      track.style.borderRadius = "20px";
+      track.style.overflow = "hidden";
+
+      const bar = document.createElement("div");
+
+      const percentage = maxProfit > 0
+        ? Math.max(0, profit) / maxProfit * 100
+        : 0;
+
+      bar.style.width = percentage + "%";
+      bar.style.height = "100%";
+      bar.style.background =
+        profit < 0 ? "#b42318" : "#087e70";
+      bar.style.borderRadius = "20px";
+      bar.style.minWidth =
+        profit > 0 ? "3px" : "0";
+
+      track.appendChild(bar);
+
+      const date = makeElement(
+        "div",
+        "",
+        dateText(invoice.date || invoice.createdAt)
+      );
+
+      date.style.fontSize = "11px";
+      date.style.color = "#70838b";
+      date.style.marginTop = "5px";
+
+      row.append(heading, track, date);
+
+      chartBody.appendChild(row);
+    });
+  }
+    function renderDetails(invoice, container) {
     const items = getItems(invoice);
 
     if (!items.length) {
@@ -346,7 +550,7 @@
           makeElement(
             "p",
             "",
-            `سود ناخالص: ${money(invoice.grossProfit)}`
+            `سود ناخالص: ${money(getInvoiceProfit(invoice))}`
           )
         );
       }
@@ -426,12 +630,6 @@
       }))
     ];
 
-    const toTime = value => {
-      const time = new Date(value || 0).getTime();
-
-      return Number.isNaN(time) ? 0 : time;
-    };
-
     invoices.sort(
       (a, b) =>
         toTime(b.date || b.createdAt) -
@@ -443,6 +641,7 @@
         `تعداد فاکتورها: ${number(invoices.length)}`;
     }
 
+    renderProfitChart();
     render();
   }
 
@@ -505,7 +704,9 @@
     }
   }
 
-  window.RahmaniHistory = { refresh };
+  window.RahmaniHistory = {
+    refresh
+  };
 
   if (document.readyState === "loading") {
     document.addEventListener(
