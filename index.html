@@ -16,7 +16,6 @@
       color: #18313d;
       font-family: Tahoma, Arial, sans-serif;
     }
-
     header {
       background: #123b50;
       color: white;
@@ -40,7 +39,6 @@
       margin-bottom: 14px;
       box-shadow: 0 2px 10px #18313d0c;
     }
-
     h3 { margin: 0 0 14px; font-size: 17px; }
 
     .stats {
@@ -69,7 +67,6 @@
       font-size: 14px;
       margin-top: 9px;
     }
-
     input, select, button {
       font: inherit;
       width: 100%;
@@ -97,7 +94,6 @@
       font-weight: bold;
       cursor: pointer;
     }
-
     button:disabled {
       opacity: .6;
       cursor: not-allowed;
@@ -125,7 +121,6 @@
       padding: 12px;
       margin: 9px 0;
     }
-
     .product-top {
       display: flex;
       justify-content: space-between;
@@ -151,7 +146,6 @@
     .actions button { flex: 1; }
 
     .low { color: #b45a00 !important; font-weight: bold; }
-
     .empty {
       text-align: center;
       color: #70838b;
@@ -182,7 +176,6 @@
       line-height: 1.9;
       margin: 10px 0;
     }
-
     @media (max-width: 420px) {
       main { padding: 10px; }
       .card { padding: 13px; }
@@ -207,7 +200,6 @@
         <small>تعداد کالاهای فعال</small>
         <strong id="count">۰</strong>
       </div>
-
       <div class="stat">
         <small>ارزش تقریبی موجودی</small>
         <strong id="value">۰</strong>
@@ -224,7 +216,6 @@
     <h3 id="formTitle">افزودن کالای جدید</h3>
 
     <form id="productForm">
-
       <label for="name">نام کالا</label>
       <input id="name" required placeholder="مثلاً لیوان کاغذی">
 
@@ -239,7 +230,6 @@
         <option>لیتر</option>
         <option>جوره</option>
       </select>
-
       <label for="buy">قیمت خرید هر واحد (افغانی)</label>
       <input id="buy" type="number" min="0" step="any" required>
 
@@ -255,7 +245,6 @@
         value="0"
         required
       >
-
       <label for="minimum">حد هشدار کمبود</label>
       <input
         id="minimum"
@@ -273,7 +262,6 @@
       </div>
 
       <button type="submit" id="saveButton">ثبت کالا</button>
-
       <button
         type="button"
         id="cancelEdit"
@@ -296,7 +284,6 @@
       <button type="button" id="activeFilter" class="small">
         کالاهای فعال
       </button>
-
       <button
         type="button"
         id="inactiveFilter"
@@ -316,7 +303,6 @@
       از اطلاعات فروشگاه نسخه پشتیبان تهیه کن تا در صورت
       گم‌شدن یا تعویض گوشی بتوانی آن‌ها را بازیابی کنی.
     </p>
-
     <button type="button" id="backupButton">
       دریافت نسخه پشتیبان
     </button>
@@ -341,7 +327,6 @@
 
     <p id="backupStatus" class="status"></p>
   </section>
-
   <footer>
     اطلاعات برنامه در حافظه همین دستگاه ذخیره می‌شود.
     <br>
@@ -364,7 +349,6 @@ let editingId = null;
 let currentFilter = "active";
 
 const $ = id => document.getElementById(id);
-
 function numberFormat(value) {
   return new Intl.NumberFormat("fa-AF", {
     maximumFractionDigits: 2
@@ -385,7 +369,6 @@ function allProducts() {
       reject(new Error("اتصال پایگاه داده برقرار نیست."));
       return;
     }
-
     const tx = db.transaction("products", "readonly");
     const request = tx.objectStore("products").getAll();
 
@@ -400,7 +383,6 @@ function saveProduct(product) {
 
     const tx = db.transaction("products", "readwrite");
     const request = tx.objectStore("products").add(product);
-
     request.onsuccess = () => {
       createdId = request.result;
     };
@@ -421,7 +403,6 @@ function updateProduct(product) {
     tx.onabort = () => reject(tx.error);
   });
 }
-
 function deleteProduct(id) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction("products", "readwrite");
@@ -438,7 +419,6 @@ function showStatus(message, isError = false) {
   $("formStatus").style.color =
     isError ? "#b42318" : "#087e70";
 }
-
 function resetForm() {
   editingId = null;
   $("productForm").reset();
@@ -461,7 +441,6 @@ function resetForm() {
 function ensureUnitOption(unit) {
   const select = $("unit");
   const value = String(unit || "عدد");
-
   const exists = Array.from(select.options).some(
     option => option.value === value
   );
@@ -475,12 +454,10 @@ function ensureUnitOption(unit) {
 
   select.value = value;
 }
-
-async function render() {
+  async function render() {
   const items = await allProducts();
 
   const active = items.filter(p => p.active !== false);
-
   const total = active.reduce(
     (sum, p) =>
       sum + (
@@ -501,7 +478,6 @@ async function render() {
     if (currentFilter === "active" && !isActive) {
       return false;
     }
-
     if (currentFilter === "inactive" && isActive) {
       return false;
     }
@@ -523,7 +499,6 @@ async function render() {
   }
 
   box.className = "";
-
   displayed.forEach(p => {
     const div = document.createElement("div");
     div.className = "product";
@@ -542,7 +517,6 @@ async function render() {
       p.active === false ? "#a32e25" : "#087e70";
 
     state.style.fontSize = "12px";
-
     top.append(title, state);
 
     const info = document.createElement("p");
@@ -559,7 +533,6 @@ async function render() {
       Number(p.stock) <= Number(p.minimum)
         ? "low"
         : "";
-
     warning.textContent =
       p.active !== false &&
       Number(p.stock) <= Number(p.minimum)
@@ -569,7 +542,6 @@ async function render() {
 
     const actions = document.createElement("div");
     actions.className = "actions";
-
     const editButton = document.createElement("button");
     editButton.type = "button";
     editButton.className = "small secondary";
@@ -583,7 +555,6 @@ async function render() {
       p.active === false
         ? "small"
         : "small danger";
-
     toggleButton.textContent =
       p.active === false
         ? "فعال‌سازی"
@@ -599,7 +570,6 @@ async function render() {
       if (!confirm(message)) return;
 
       toggleButton.disabled = true;
-
       try {
         const updatedProduct = {
           ...p,
@@ -621,7 +591,6 @@ async function render() {
           "تغییر وضعیت کالا انجام نشد: " +
           (error.message || "خطای ناشناخته")
         );
-
       } finally {
         toggleButton.disabled = false;
       }
@@ -644,7 +613,6 @@ async function refreshRelatedViews() {
   ) {
     await window.RahmaniTransactions.refresh();
   }
-
   if (
     window.RahmaniHistory &&
     typeof window.RahmaniHistory.refresh === "function"
@@ -666,7 +634,6 @@ function editProduct(product) {
 
   $("buy").readOnly = true;
   $("stock").readOnly = true;
-
   $("formTitle").textContent = "ویرایش کالا";
   $("saveButton").textContent = "ذخیره تغییرات";
 
@@ -685,7 +652,6 @@ $("productForm").addEventListener("submit", async event => {
   event.preventDefault();
 
   const name = $("name").value.trim();
-
   const formValues = {
     name,
     unit: $("unit").value,
@@ -710,7 +676,6 @@ $("productForm").addEventListener("submit", async event => {
     );
     return;
   }
-
   const saveButton = $("saveButton");
   saveButton.disabled = true;
 
@@ -726,7 +691,6 @@ $("productForm").addEventListener("submit", async event => {
         showStatus("کالا پیدا نشد. فهرست را تازه کن.", true);
         return;
       }
-
       const updatedProduct = {
         ...oldProduct,
         ...formValues,
@@ -744,7 +708,6 @@ $("productForm").addEventListener("submit", async event => {
       await refreshRelatedViews();
 
       showStatus("تغییرات کالا با موفقیت ذخیره شد.");
-
     } else {
       const buyCost = Number($("buy").value);
       const initialStock = Number($("stock").value);
@@ -761,7 +724,6 @@ $("productForm").addEventListener("submit", async event => {
         );
         return;
       }
-
       if (
         initialStock > 0 &&
         (
@@ -784,9 +746,7 @@ $("productForm").addEventListener("submit", async event => {
         createdAt: now,
         updatedAt: now
       };
-
       const productId = await saveProduct(product);
-
       try {
         if (initialStock > 0) {
           await window.RahmaniInventory.createPurchase({
@@ -806,7 +766,6 @@ $("productForm").addEventListener("submit", async event => {
         await deleteProduct(productId);
         throw purchaseError;
       }
-
       resetForm();
       await refreshRelatedViews();
 
@@ -832,7 +791,6 @@ $("cancelEdit").addEventListener("click", resetForm);
 $("search").addEventListener("input", () => {
   render().catch(console.error);
 });
-
 $("activeFilter").addEventListener("click", () => {
   currentFilter = "active";
 
@@ -850,7 +808,6 @@ $("inactiveFilter").addEventListener("click", () => {
 
   render().catch(console.error);
 });
-
 $("backupButton").addEventListener("click", async () => {
   const status = $("backupStatus");
 
@@ -870,7 +827,6 @@ $("backupButton").addEventListener("click", async () => {
 
     status.textContent =
       "درخواست دریافت نسخه پشتیبان انجام شد.";
-
   } catch (error) {
     console.error(error);
 
@@ -888,7 +844,6 @@ $("restoreButton").addEventListener("click", async () => {
       "ابتدا فایل پشتیبان را انتخاب کن.";
     return;
   }
-
   if (
     !window.RahmaniBackup ||
     typeof window.RahmaniBackup.restore !== "function"
@@ -913,7 +868,6 @@ $("restoreButton").addEventListener("click", async () => {
       db.close();
       db = null;
     }
-
     await window.RahmaniBackup.restore(file);
 
     alert("درخواست بازیابی با موفقیت انجام شد.");
@@ -934,19 +888,18 @@ $("restoreButton").addEventListener("click", async () => {
   }
 });
 
-(async () => {
+async function initApp() {
   try {
     if (!window.RahmaniDB) {
-      throw new Error("Database module not loaded.");
+      throw new Error("فایل پایگاه داده بارگذاری نشده است.");
     }
-
     if (!window.RahmaniInventory) {
-      throw new Error("Inventory module not loaded.");
+      throw new Error("موتور انبارداری بارگذاری نشده است.");
     }
 
     db = await openDB();
 
-    await refreshRelatedViews();
+    await render();
 
     console.log("Rahmani Store database ready.");
     console.log("Rahmani FIFO inventory engine ready.");
@@ -958,7 +911,9 @@ $("restoreButton").addEventListener("click", async () => {
       "خطا در بازکردن حافظه برنامه یا بارگذاری موتور انبارداری. " +
       "فایل‌های برنامه را بررسی کن و صفحه را دوباره بارگذاری کن.";
   }
-})();
+}
+
+initApp();
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
