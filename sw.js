@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "rahmani-store-v10";
+const CACHE_NAME = "rahmani-store-v12";
 const CACHE_PREFIX = "rahmani-store-";
 
 const FILES_TO_CACHE = [
@@ -43,43 +43,57 @@ self.addEventListener("activate", event => {
 
 // مدیریت درخواست‌ها و پشتیبانی آفلاین
 self.addEventListener("fetch", event => {
-  if (event.request.method !== "GET") return;
+  const request = event.request;
 
-  const url = new URL(event.request.url);
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
 
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true })
-      .then(cached => {
+    (async () => {
+      try {
+        const cached = await caches.match(request, {
+          ignoreSearch: true
+        });
+
         if (cached) return cached;
 
-        return fetch(event.request).then(response => {
-          if (
-            response &&
-            response.status === 200 &&
-            response.type === "basic"
-          ) {
-            const copy = response.clone();
+        const response = await fetch(request);
 
-            caches.open(CACHE_NAME).then(cache =>
-              cache.put(event.request, copy)
-            );
+        if (
+          response &&
+          response.status === 200 &&
+          response.type === "basic"
+        ) {
+          try {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(request, response.clone());
+          } catch (cacheError) {
+            console.warn("ذخیره در کش ناموفق بود:", cacheError);
           }
+        }
 
-          return response;
-        });
-      })
-      .catch(async () => {
-        if (event.request.mode === "navigate") {
+        return response;
+
+      } catch (error) {
+        if (request.mode === "navigate") {
           const offlinePage = await caches.match("./index.html");
 
           if (offlinePage) return offlinePage;
         }
 
-        throw new Error(
-          "این صفحه در حالت آفلاین در دسترس نیست."
+        return new Response(
+          "این فایل در حالت آفلاین در دسترس نیست.",
+          {
+            status: 503,
+            headers: {
+              "Content-Type": "text/plain; charset=utf-8"
+            }
+          }
         );
-      })
+      }
+    })()
   );
 });
