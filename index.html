@@ -1,735 +1,975 @@
-/* Rahmani Store - Purchase and Sales UI */
-(() => {
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123b50">
+  <link rel="manifest" href="./manifest.json">
+  <title>مدیریت فروشگاه رحمانی</title>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #f1f5f7;
+      color: #18313d;
+      font-family: Tahoma, Arial, sans-serif;
+    }
+
+    header {
+      background: #123b50;
+      color: white;
+      padding: 22px 18px;
+      border-radius: 0 0 22px 22px;
+    }
+
+    header h2 { margin: 0 0 8px; }
+    header p { margin: 0; color: #d3e5eb; font-size: 13px; }
+
+    main {
+      max-width: 700px;
+      margin: auto;
+      padding: 16px;
+    }
+
+    .card {
+      background: white;
+      padding: 16px;
+      border-radius: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 10px #18313d0c;
+    }
+
+    h3 { margin: 0 0 14px; font-size: 17px; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .stat {
+      background: #eaf3f5;
+      padding: 13px;
+      border-radius: 12px;
+    }
+
+    .stat small { color: #536a75; }
+
+    .stat strong {
+      display: block;
+      font-size: 19px;
+      margin-top: 8px;
+      overflow-wrap: anywhere;
+    }
+
+    label {
+      display: block;
+      font-size: 14px;
+      margin-top: 9px;
+    }
+
+    input, select, button {
+      font: inherit;
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+    }
+
+    input, select {
+      border: 1px solid #cbd7dc;
+      margin: 5px 0 10px;
+      background: white;
+      color: #18313d;
+    }
+
+    input[readonly] {
+      background: #edf1f3;
+      color: #60747d;
+      cursor: not-allowed;
+    }
+
+    button {
+      border: 0;
+      background: #087e70;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: .6;
+      cursor: not-allowed;
+    }
+
+    button.secondary {
+      background: #e5eef1;
+      color: #173c4b;
+    }
+
+    button.danger {
+      background: #fbe9e7;
+      color: #a32e25;
+    }
+
+    button.small {
+      width: auto;
+      padding: 8px 11px;
+      font-size: 12px;
+    }
+
+    .product {
+      border: 1px solid #e0e8eb;
+      border-radius: 12px;
+      padding: 12px;
+      margin: 9px 0;
+    }
+
+    .product-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .product p {
+      font-size: 13px;
+      color: #536a75;
+      margin: 9px 0 0;
+      line-height: 1.8;
+    }
+
+    .actions {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .actions button { flex: 1; }
+
+    .low { color: #b45a00 !important; font-weight: bold; }
+
+    .empty {
+      text-align: center;
+      color: #70838b;
+      padding: 20px;
+    }
+
+    .hidden { display: none; }
+
+    footer {
+      text-align: center;
+      color: #71838b;
+      font-size: 12px;
+      padding: 15px;
+    }
+
+    .status {
+      font-size: 13px;
+      margin-top: 10px;
+      line-height: 1.8;
+    }
+
+    .notice {
+      background: #edf5f7;
+      border-radius: 10px;
+      padding: 10px;
+      color: #385966;
+      font-size: 12px;
+      line-height: 1.9;
+      margin: 10px 0;
+    }
+
+    @media (max-width: 420px) {
+      main { padding: 10px; }
+      .card { padding: 13px; }
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  <h2>فروشگاه رحمانی</h2>
+  <p>سیستم مدیریت کالا و موجودی</p>
+</header>
+
+<main>
+
+  <section class="card">
+    <h3>خلاصه فروشگاه</h3>
+
+    <div class="stats">
+      <div class="stat">
+        <small>تعداد کالاهای فعال</small>
+        <strong id="count">۰</strong>
+      </div>
+
+      <div class="stat">
+        <small>ارزش تقریبی موجودی</small>
+        <strong id="value">۰</strong>
+      </div>
+    </div>
+
+    <p class="status">
+      ارزش موجودی فعلاً بر اساس قیمت خرید ثبت‌شده در پرونده کالا محاسبه می‌شود.
+      گزارش دقیق ارزش FIFO در بخش گزارش‌ها اضافه خواهد شد.
+    </p>
+  </section>
+
+  <section class="card">
+    <h3 id="formTitle">افزودن کالای جدید</h3>
+
+    <form id="productForm">
+
+      <label for="name">نام کالا</label>
+      <input id="name" required placeholder="مثلاً لیوان کاغذی">
+
+      <label for="unit">واحد شمارش</label>
+      <select id="unit">
+        <option>عدد</option>
+        <option>بسته</option>
+        <option>کارتن</option>
+        <option>کیلوگرام</option>
+        <option>متر</option>
+        <option>دانه</option>
+        <option>لیتر</option>
+        <option>جوره</option>
+      </select>
+
+      <label for="buy">قیمت خرید هر واحد (افغانی)</label>
+      <input id="buy" type="number" min="0" step="any" required>
+
+      <label for="sell">قیمت فروش هر واحد (افغانی)</label>
+      <input id="sell" type="number" min="0" step="any" required>
+
+      <label for="stock">موجودی فعلی</label>
+      <input
+        id="stock"
+        type="number"
+        min="0"
+        step="any"
+        value="0"
+        required
+      >
+
+      <label for="minimum">حد هشدار کمبود</label>
+      <input
+        id="minimum"
+        type="number"
+        min="0"
+        step="any"
+        value="5"
+        required
+      >
+
+      <div id="editNotice" class="notice hidden">
+        هنگام ویرایش، موجودی و قیمت خرید قفل هستند تا محاسبات FIFO
+        و بهای محموله‌ها آسیب نبینند.
+        برای تغییر موجودی از خرید، فروش یا تعدیل انبار استفاده خواهیم کرد.
+      </div>
+
+      <button type="submit" id="saveButton">ثبت کالا</button>
+
+      <button
+        type="button"
+        id="cancelEdit"
+        class="secondary hidden"
+        style="margin-top:8px"
+      >
+        لغو ویرایش
+      </button>
+
+      <div id="formStatus" class="status"></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h3>فهرست کالاها</h3>
+
+    <input id="search" placeholder="جست‌وجوی نام کالا...">
+
+    <div class="actions">
+      <button type="button" id="activeFilter" class="small">
+        کالاهای فعال
+      </button>
+
+      <button
+        type="button"
+        id="inactiveFilter"
+        class="small secondary"
+      >
+        کالاهای غیرفعال
+      </button>
+    </div>
+
+    <div id="products" class="empty">در حال بارگذاری...</div>
+  </section>
+
+  <section class="card">
+    <h3>پشتیبان‌گیری و بازیابی اطلاعات</h3>
+
+    <p style="font-size:13px;line-height:2;color:#536a75">
+      از اطلاعات فروشگاه نسخه پشتیبان تهیه کن تا در صورت
+      گم‌شدن یا تعویض گوشی بتوانی آن‌ها را بازیابی کنی.
+    </p>
+
+    <button type="button" id="backupButton">
+      دریافت نسخه پشتیبان
+    </button>
+
+    <div style="height:12px"></div>
+
+    <label for="restoreFile">انتخاب فایل پشتیبان</label>
+
+    <input
+      type="file"
+      id="restoreFile"
+      accept=".json,.enc,application/json,application/octet-stream"
+    >
+
+    <button
+      type="button"
+      id="restoreButton"
+      class="secondary"
+    >
+      بازیابی اطلاعات
+    </button>
+
+    <p id="backupStatus" class="status"></p>
+  </section>
+
+  <footer>
+    اطلاعات برنامه در حافظه همین دستگاه ذخیره می‌شود.
+    <br>
+    نسخه آزمایشی مدیریت فروشگاه رحمانی
+  </footer>
+
+</main>
+
+<script src="./db.js"></script>
+<script src="./backup.js"></script>
+<script src="./inventory.js"></script>
+<script src="./transactions.js"></script>
+<script src="./history.js"></script>
+
+<script>
   "use strict";
 
-  const $ = id => document.getElementById(id);
-
-  const money = value =>
-    new Intl.NumberFormat("fa-AF", {
-      maximumFractionDigits: 2
-    }).format(Number(value) || 0) + " افغانی";
-
-  const number = value =>
-    new Intl.NumberFormat("fa-AF", {
-      maximumFractionDigits: 3
-    }).format(Number(value) || 0);
-
-  let products = [];
-
-  function localDateValue() {
-    const now = new Date();
-    const offset = now.getTimezoneOffset() * 60000;
-
-    return new Date(now.getTime() - offset)
-      .toISOString()
-      .slice(0, 10);
-  }
-
-  function isoDate(value) {
-    if (!value) {
-      throw new Error("تاریخ فاکتور را انتخاب کن.");
-    }
-
-    const date = new Date(value + "T12:00:00");
-
-    if (Number.isNaN(date.getTime())) {
-      throw new Error("تاریخ معتبر نیست.");
-    }
-
-    return date.toISOString();
-  }
-
-  function createSection() {
-    const productCard = $("products")?.closest(".card");
-
-    if (!productCard) {
-      throw new Error("بخش فهرست کالاها پیدا نشد.");
-    }
-
-    const section = document.createElement("section");
-    section.className = "card";
-    section.id = "transactionsSection";
-
-    section.innerHTML = `
-      <h3>ثبت خرید و فروش</h3>
-
-      <p class="notice">
-        هر فاکتور می‌تواند چند کالا داشته باشد.
-        موجودی و بهای تمام‌شده با روش FIFO محاسبه می‌شود.
-        شماره فاکتور نیز به‌صورت خودکار تولید می‌شود.
-      </p>
-
-      <div class="actions">
-        <button type="button" id="showPurchase" class="small">
-          ثبت خرید
-        </button>
-
-        <button type="button" id="showSale" class="small secondary">
-          ثبت فروش
-        </button>
-      </div>
-
-      <div id="purchasePanel">
-        <h3 style="margin-top:16px">فاکتور خرید</h3>
-
-        <form id="purchaseForm">
-          <label for="purchaseDate">تاریخ خرید</label>
-          <input id="purchaseDate" type="date" required>
-
-          <label for="purchaseInvoice">
-            شماره فاکتور (اختیاری)
-          </label>
-
-          <input
-            id="purchaseInvoice"
-            maxlength="60"
-            placeholder="خالی بگذار تا خودکار ساخته شود"
-          >
-
-          <div id="purchaseRows"></div>
-
-          <button
-            type="button"
-            id="addPurchaseRow"
-            class="secondary"
-          >
-            افزودن کالا به فاکتور
-          </button>
-
-          <label for="purchaseNote">یادداشت (اختیاری)</label>
-
-          <input
-            id="purchaseNote"
-            maxlength="500"
-            placeholder="توضیحات خرید"
-          >
-
-          <button type="submit" id="savePurchase">
-            ثبت فاکتور خرید
-          </button>
-
-          <p id="purchaseStatus" class="status"></p>
-        </form>
-      </div>
-
-      <div id="salePanel" class="hidden">
-        <h3 style="margin-top:16px">فاکتور فروش</h3>
-
-        <form id="saleForm">
-          <label for="saleDate">تاریخ فروش</label>
-          <input id="saleDate" type="date" required>
-
-          <label for="saleInvoice">
-            شماره فاکتور (اختیاری)
-          </label>
-
-          <input
-            id="saleInvoice"
-            maxlength="60"
-            placeholder="خالی بگذار تا خودکار ساخته شود"
-          >
-
-          <div id="saleRows"></div>
-
-          <button
-            type="button"
-            id="addSaleRow"
-            class="secondary"
-          >
-            افزودن کالا به فاکتور
-          </button>
-
-          <label for="saleDiscount">
-            تخفیف کل فاکتور (افغانی)
-          </label>
-
-          <input
-            id="saleDiscount"
-            type="number"
-            min="0"
-            step="0.01"
-            value="0"
-          >
-
-          <label for="saleNote">یادداشت (اختیاری)</label>
-
-          <input
-            id="saleNote"
-            maxlength="500"
-            placeholder="توضیحات فروش"
-          >
-
-          <button type="submit" id="saveSale">
-            ثبت فاکتور فروش
-          </button>
-
-          <p id="saleStatus" class="status"></p>
-        </form>
-      </div>
-    `;
-
-    productCard.insertAdjacentElement("afterend", section);
-
-    $("purchaseDate").value = localDateValue();
-    $("saleDate").value = localDateValue();
-  }
-
-  async function getProducts() {
-    const db = await window.RahmaniDB.open();
-
-    try {
-      return await new Promise((resolve, reject) => {
-        const tx = db.transaction("products", "readonly");
-        const request = tx.objectStore("products").getAll();
-
-        request.onsuccess = () => resolve(request.result || []);
-        request.onerror = () => reject(request.error);
-      });
-    } finally {
-      db.close();
-    }
-  }
-
-  async function getInvoices(type) {
-    const db = await window.RahmaniDB.open();
-    const storeName = type === "purchase" ? "purchases" : "sales";
-
-    try {
-      return await new Promise((resolve, reject) => {
-        if (!db.objectStoreNames.contains(storeName)) {
-          reject(new Error("جدول فاکتورها در پایگاه داده پیدا نشد."));
-          return;
-        }
-
-        const tx = db.transaction(storeName, "readonly");
-        const request = tx.objectStore(storeName).getAll();
-
-        request.onsuccess = () => resolve(request.result || []);
-        request.onerror = () => reject(request.error);
-      });
-    } finally {
-      db.close();
-    }
-  }
-
-  function getStoredInvoiceNumber(record) {
-    return String(
-      record.invoiceNumber ??
-      record.invoiceNo ??
-      ""
-    ).trim();
-  }
-
-  async function prepareInvoiceNumber(type, date, enteredNumber) {
-    const records = await getInvoices(type);
-
-    const prefix = type === "purchase" ? "P" : "S";
-    const dateCode = date.replace(/-/g, "");
-    const base = `${prefix}-${dateCode}-`;
-
-    const existing = records
-      .map(getStoredInvoiceNumber)
-      .filter(Boolean);
-
-    if (enteredNumber) {
-      if (existing.includes(enteredNumber)) {
-        throw new Error("این شماره فاکتور قبلاً استفاده شده است.");
-      }
-
-      return enteredNumber;
-    }
-
-    let highest = 0;
-
-    existing.forEach(invoiceNumber => {
-      if (!invoiceNumber.startsWith(base)) return;
-
-      const suffix = invoiceNumber.slice(base.length);
-
-      if (/^\d{3,}$/.test(suffix)) {
-        highest = Math.max(highest, Number(suffix));
-      }
-    });
-
-    let candidate;
-
-    do {
-      highest++;
-      candidate = base + String(highest).padStart(3, "0");
-    } while (existing.includes(candidate));
-
-    return candidate;
-  }
-
-  function getActiveProducts() {
-    return products.filter(product => product.active !== false);
-  }
-
-  function fillSelect(select, type, selectedId = "") {
-    const isPurchase = type === "purchase";
-
-    select.innerHTML = `<option value="">انتخاب کالا</option>`;
-
-    getActiveProducts().forEach(product => {
-      const option = document.createElement("option");
-
-      option.value = String(product.id);
-
-      option.textContent =
-        `${product.name} — موجودی: ` +
-        `${number(product.stock)} ${product.unit || ""}`;
-
-      const rawPrice = isPurchase ? product.buy : product.sell;
-
-      if (
-        rawPrice !== undefined &&
-        rawPrice !== null &&
-        rawPrice !== "" &&
-        Number.isFinite(Number(rawPrice))
-      ) {
-        option.dataset.price = String(Number(rawPrice));
-      }
-
-      const stock = Number(product.stock);
-
-      if (Number.isFinite(stock)) {
-        option.dataset.stock = String(stock);
-      }
-
-      select.appendChild(option);
-    });
-
-    if (selectedId) {
-      select.value = String(selectedId);
-    }
-  }
-
-  function updateRowFields(type, row) {
-    const isPurchase = type === "purchase";
-    const select = row.querySelector("select");
-    const fields = row.querySelectorAll("input");
-
-    const quantity = fields[0];
-    const price = fields[1];
-
-    quantity.removeAttribute("max");
-
-    const option = select.selectedOptions[0];
-
-    if (!option || !option.value) {
-      price.value = "";
+let db = null;
+let editingId = null;
+let currentFilter = "active";
+
+const $ = id => document.getElementById(id);
+
+function numberFormat(value) {
+  return new Intl.NumberFormat("fa-AF", {
+    maximumFractionDigits: 2
+  }).format(Number(value) || 0);
+}
+
+function money(value) {
+  return numberFormat(value) + " افغانی";
+}
+
+function openDB() {
+  return window.RahmaniDB.open();
+}
+
+function allProducts() {
+  return new Promise((resolve, reject) => {
+    if (!db) {
+      reject(new Error("اتصال پایگاه داده برقرار نیست."));
       return;
     }
 
-    const rawPrice = option.dataset.price;
+    const tx = db.transaction("products", "readonly");
+    const request = tx.objectStore("products").getAll();
 
-    if (
-      rawPrice !== undefined &&
-      rawPrice !== "" &&
-      Number.isFinite(Number(rawPrice))
-    ) {
-      price.value = String(Number(rawPrice));
-    } else {
-      price.value = "";
-    }
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
+  });
+}
 
-    if (!isPurchase) {
-      const rawStock = option.dataset.stock;
+function saveProduct(product) {
+  return new Promise((resolve, reject) => {
+    let createdId = null;
 
-      if (
-        rawStock !== undefined &&
-        rawStock !== "" &&
-        Number.isFinite(Number(rawStock))
-      ) {
-        quantity.max = String(Number(rawStock));
-      }
-    }
-  }
+    const tx = db.transaction("products", "readwrite");
+    const request = tx.objectStore("products").add(product);
 
-  function addRow(type) {
-    const isPurchase = type === "purchase";
-
-    const container = $(
-      isPurchase ? "purchaseRows" : "saleRows"
-    );
-
-    const row = document.createElement("div");
-    row.className = "product";
-    row.style.marginTop = "12px";
-
-    const select = document.createElement("select");
-    select.required = true;
-
-    fillSelect(select, type);
-
-    const quantityLabel = document.createElement("label");
-    quantityLabel.textContent = "تعداد / مقدار";
-
-    const quantity = document.createElement("input");
-    quantity.type = "number";
-    quantity.min = "0.000001";
-    quantity.step = "any";
-    quantity.required = true;
-    quantity.placeholder = "تعداد";
-
-    const priceLabel = document.createElement("label");
-
-    priceLabel.textContent = isPurchase
-      ? "قیمت خرید هر واحد (افغانی)"
-      : "قیمت فروش هر واحد (افغانی)";
-
-    const price = document.createElement("input");
-    price.type = "number";
-    price.min = "0";
-    price.step = "any";
-    price.required = true;
-    price.placeholder = "قیمت هر واحد";
-
-    select.addEventListener("change", () => {
-      updateRowFields(type, row);
-    });
-
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "danger small";
-    remove.style.marginTop = "8px";
-    remove.textContent = "حذف این ردیف";
-
-    remove.addEventListener("click", () => row.remove());
-
-    row.append(
-      select,
-      quantityLabel,
-      quantity,
-      priceLabel,
-      price,
-      remove
-    );
-
-    container.appendChild(row);
-  }
-
-  async function refreshProductRows() {
-    products = await getProducts();
-
-    const refreshContainer = (container, type) => {
-      Array.from(container.children).forEach(row => {
-        const select = row.querySelector("select");
-        const fields = row.querySelectorAll("input");
-
-        const previousId = select.value;
-        const previousQuantity = fields[0].value;
-        const previousPrice = fields[1].value;
-
-        fillSelect(select, type, previousId);
-
-        if (select.value) {
-          updateRowFields(type, row);
-          fields[0].value = previousQuantity;
-
-          if (previousPrice !== "") {
-            fields[1].value = previousPrice;
-          }
-        } else {
-          fields[0].value = previousQuantity;
-          fields[1].value = "";
-          fields[0].removeAttribute("max");
-        }
-      });
+    request.onsuccess = () => {
+      createdId = request.result;
     };
 
-    refreshContainer($("purchaseRows"), "purchase");
-    refreshContainer($("saleRows"), "sale");
+    tx.oncomplete = () => resolve(createdId);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+function updateProduct(product) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("products", "readwrite");
+    tx.objectStore("products").put(product);
+
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+function deleteProduct(id) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("products", "readwrite");
+    tx.objectStore("products").delete(id);
+
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+function showStatus(message, isError = false) {
+  $("formStatus").textContent = message;
+  $("formStatus").style.color =
+    isError ? "#b42318" : "#087e70";
+}
+
+function resetForm() {
+  editingId = null;
+  $("productForm").reset();
+
+  $("stock").value = 0;
+  $("minimum").value = 5;
+
+  $("buy").readOnly = false;
+  $("stock").readOnly = false;
+
+  $("formTitle").textContent = "افزودن کالای جدید";
+  $("saveButton").textContent = "ثبت کالا";
+
+  $("cancelEdit").classList.add("hidden");
+  $("editNotice").classList.add("hidden");
+
+  $("formStatus").textContent = "";
+}
+
+function ensureUnitOption(unit) {
+  const select = $("unit");
+  const value = String(unit || "عدد");
+
+  const exists = Array.from(select.options).some(
+    option => option.value === value
+  );
+
+  if (!exists) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = value;
+    select.appendChild(option);
   }
 
-  window.RahmaniTransactions = {
-    refresh: refreshProductRows
-  };
+  select.value = value;
+}
 
-  function readRows(type) {
-    const container = $(
-      type === "purchase" ? "purchaseRows" : "saleRows"
-    );
+async function render() {
+  const items = await allProducts();
 
-    const rows = Array.from(container.children);
+  const active = items.filter(p => p.active !== false);
 
-    if (!rows.length) {
-      throw new Error("حداقل یک کالا به فاکتور اضافه کن.");
+  const total = active.reduce(
+    (sum, p) =>
+      sum + (
+        Number(p.stock || 0) *
+        Number(p.buy || 0)
+      ),
+    0
+  );
+
+  $("count").textContent = numberFormat(active.length);
+  $("value").textContent = money(total);
+
+  const searchText = $("search").value.trim().toLowerCase();
+
+  const displayed = items.filter(p => {
+    const isActive = p.active !== false;
+
+    if (currentFilter === "active" && !isActive) {
+      return false;
     }
 
-    const seen = new Set();
-
-    return rows.map((row, index) => {
-      const fields = row.querySelectorAll("select, input");
-
-      const productId = Number(fields[0].value);
-      const quantity = Number(fields[1].value);
-      const price = Number(fields[2].value);
-
-      if (!Number.isInteger(productId) || productId <= 0) {
-        throw new Error(`کالای ردیف ${index + 1} را انتخاب کن.`);
-      }
-
-      if (seen.has(productId)) {
-        throw new Error(
-          "یک کالا را دوبار در یک فاکتور وارد نکن؛ آن را در یک ردیف جمع کن."
-        );
-      }
-
-      seen.add(productId);
-
-      if (!Number.isFinite(quantity) || quantity <= 0) {
-        throw new Error(`مقدار ردیف ${index + 1} معتبر نیست.`);
-      }
-
-      if (!Number.isFinite(price) || price < 0) {
-        throw new Error(`قیمت ردیف ${index + 1} معتبر نیست.`);
-      }
-
-      return type === "purchase"
-        ? { productId, quantity, unitCost: price }
-        : { productId, quantity, unitPrice: price };
-    });
-  }
-
-  function setStatus(type, message, isError = false) {
-    const target = $(type + "Status");
-
-    target.textContent = message;
-    target.style.color = isError ? "#b42318" : "#087e70";
-  }
-
-  async function submitInvoice(type, event) {
-    event.preventDefault();
-
-    const isPurchase = type === "purchase";
-
-    const form = $(
-      isPurchase ? "purchaseForm" : "saleForm"
-    );
-
-    const button = $(
-      isPurchase ? "savePurchase" : "saveSale"
-    );
-
-    const dateValue = $(
-      isPurchase ? "purchaseDate" : "saleDate"
-    ).value;
-
-    const enteredNumber = $(
-      isPurchase ? "purchaseInvoice" : "saleInvoice"
-    ).value.trim();
-
-    const discount = isPurchase
-      ? 0
-      : Number($("saleDiscount").value || 0);
-
-    const note = $(
-      isPurchase ? "purchaseNote" : "saleNote"
-    ).value.trim();
-
-    if (!Number.isFinite(discount) || discount < 0) {
-      setStatus(type, "مقدار تخفیف معتبر نیست.", true);
-      return;
+    if (currentFilter === "inactive" && isActive) {
+      return false;
     }
 
-    button.disabled = true;
-    setStatus(type, "در حال بررسی و ثبت فاکتور...");
+    return String(p.name || "")
+      .toLowerCase()
+      .includes(searchText);
+  });
 
-    try {
-      if (!window.RahmaniInventory) {
-        throw new Error("موتور FIFO بارگذاری نشده است.");
-      }
+  const box = $("products");
+  box.innerHTML = "";
 
-      await refreshProductRows();
+  if (!displayed.length) {
+    box.className = "empty";
+    box.textContent = searchText
+      ? "کالایی با این نام پیدا نشد."
+      : "در این بخش کالایی وجود ندارد.";
+    return;
+  }
 
-      const date = isoDate(dateValue);
-      const items = readRows(type);
+  box.className = "";
 
-      if (!isPurchase) {
-        const subtotal = items.reduce(
-          (sum, item) => sum + item.quantity * item.unitPrice,
-          0
-        );
+  displayed.forEach(p => {
+    const div = document.createElement("div");
+    div.className = "product";
 
-        if (discount > subtotal) {
-          throw new Error(
-            "تخفیف نمی‌تواند از مبلغ کل فروش بیشتر باشد."
-          );
-        }
-      }
+    const top = document.createElement("div");
+    top.className = "product-top";
 
-      const invoiceNumber = await prepareInvoiceNumber(
-        type,
-        dateValue,
-        enteredNumber
-      );
+    const title = document.createElement("strong");
+    title.textContent = p.name;
 
-      const input = {
-        date,
-        invoiceNumber,
-        discount,
-        note,
-        items
-      };
+    const state = document.createElement("span");
+    state.textContent =
+      p.active === false ? "غیرفعال" : "فعال";
 
-      const result = isPurchase
-        ? await window.RahmaniInventory.createPurchase(input)
-        : await window.RahmaniInventory.createSale(input);
+    state.style.color =
+      p.active === false ? "#a32e25" : "#087e70";
 
-      const internalId =
-        result.id ?? result.purchaseId ?? result.saleId ?? "نامشخص";
+    state.style.fontSize = "12px";
 
-      let message =
-        `${isPurchase ? "فاکتور خرید" : "فاکتور فروش"} ثبت شد. ` +
-        `شماره فاکتور: ${invoiceNumber}؛ ` +
-        `شماره داخلی: ${internalId}؛ ` +
-        `مبلغ نهایی: ${money(result.total)}.`;
+    top.append(title, state);
 
-      if (!isPurchase) {
-        message +=
-          ` بهای تمام‌شده FIFO: ${money(result.costTotal)}؛` +
-          ` سود ناخالص: ${money(result.grossProfit)}.`;
-      }
+    const info = document.createElement("p");
 
-      form.reset();
+    info.textContent =
+      "موجودی: " + numberFormat(p.stock) + " " + p.unit +
+      " | خرید: " + money(p.buy) +
+      " | فروش: " + money(p.sell);
 
-      $(isPurchase ? "purchaseDate" : "saleDate").value =
-        localDateValue();
+    const warning = document.createElement("p");
 
-      if (!isPurchase) {
-        $("saleDiscount").value = "0";
-      }
+    warning.className =
+      p.active !== false &&
+      Number(p.stock) <= Number(p.minimum)
+        ? "low"
+        : "";
 
-      $(isPurchase ? "purchaseRows" : "saleRows").innerHTML = "";
+    warning.textContent =
+      p.active !== false &&
+      Number(p.stock) <= Number(p.minimum)
+        ? "هشدار: موجودی به حد کمبود رسیده است."
+        : "حد هشدار: " +
+          numberFormat(p.minimum) + " " + p.unit;
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.className = "small secondary";
+    editButton.textContent = "ویرایش";
+    editButton.onclick = () => editProduct(p);
+
+    const toggleButton = document.createElement("button");
+    toggleButton.type = "button";
+
+    toggleButton.className =
+      p.active === false
+        ? "small"
+        : "small danger";
+
+    toggleButton.textContent =
+      p.active === false
+        ? "فعال‌سازی"
+        : "غیرفعال‌کردن";
+
+    toggleButton.onclick = async () => {
+      const willActivate = p.active === false;
+
+      const message = willActivate
+        ? "این کالا دوباره فعال شود؟"
+        : "این کالا غیرفعال شود؟ سوابق آن حفظ خواهد شد.";
+
+      if (!confirm(message)) return;
+
+      toggleButton.disabled = true;
 
       try {
-        await refreshProductRows();
-        addRow(type);
+        const updatedProduct = {
+          ...p,
+          active: willActivate,
+          updatedAt: new Date().toISOString()
+        };
 
-        if (typeof window.render === "function") {
-          await window.render();
+        await updateProduct(updatedProduct);
+
+        if (editingId === p.id) {
+          resetForm();
         }
 
-        if (
-          window.RahmaniHistory &&
-          typeof window.RahmaniHistory.refresh === "function"
-        ) {
-          await window.RahmaniHistory.refresh();
-        }
-      } catch (refreshError) {
-        console.error("خطا در تازه‌سازی پس از ثبت:", refreshError);
+        await refreshRelatedViews();
 
-        message +=
-          " فاکتور ثبت شده است، اما تازه‌سازی صفحه کامل نشد. " +
-          "صفحه را دوباره بارگذاری کن.";
+      } catch (error) {
+        console.error(error);
+        alert(
+          "تغییر وضعیت کالا انجام نشد: " +
+          (error.message || "خطای ناشناخته")
+        );
+
+      } finally {
+        toggleButton.disabled = false;
+      }
+    };
+
+    actions.append(editButton, toggleButton);
+    div.append(top, info, warning, actions);
+    box.append(div);
+  });
+}
+
+window.render = render;
+
+async function refreshRelatedViews() {
+  await render();
+
+  if (
+    window.RahmaniTransactions &&
+    typeof window.RahmaniTransactions.refresh === "function"
+  ) {
+    await window.RahmaniTransactions.refresh();
+  }
+
+  if (
+    window.RahmaniHistory &&
+    typeof window.RahmaniHistory.refresh === "function"
+  ) {
+    await window.RahmaniHistory.refresh();
+  }
+}
+
+function editProduct(product) {
+  editingId = product.id;
+
+  $("name").value = product.name || "";
+  ensureUnitOption(product.unit);
+
+  $("buy").value = product.buy ?? 0;
+  $("sell").value = product.sell ?? 0;
+  $("stock").value = product.stock ?? 0;
+  $("minimum").value = product.minimum ?? 0;
+
+  $("buy").readOnly = true;
+  $("stock").readOnly = true;
+
+  $("formTitle").textContent = "ویرایش کالا";
+  $("saveButton").textContent = "ذخیره تغییرات";
+
+  $("cancelEdit").classList.remove("hidden");
+  $("editNotice").classList.remove("hidden");
+
+  showStatus("در حال ویرایش: " + product.name);
+
+  window.scrollTo({
+    top: 0,
+    behavior: "smooth"
+  });
+}
+
+$("productForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const name = $("name").value.trim();
+
+  const formValues = {
+    name,
+    unit: $("unit").value,
+    sell: Number($("sell").value),
+    minimum: Number($("minimum").value)
+  };
+
+  if (!name) {
+    showStatus("نام کالا را وارد کن.", true);
+    return;
+  }
+
+  if (
+    !Number.isFinite(formValues.sell) ||
+    formValues.sell < 0 ||
+    !Number.isFinite(formValues.minimum) ||
+    formValues.minimum < 0
+  ) {
+    showStatus(
+      "قیمت فروش و حد هشدار باید عدد معتبر و غیرمنفی باشند.",
+      true
+    );
+    return;
+  }
+
+  const saveButton = $("saveButton");
+  saveButton.disabled = true;
+
+  try {
+    if (editingId !== null) {
+      const items = await allProducts();
+
+      const oldProduct = items.find(
+        p => p.id === editingId
+      );
+
+      if (!oldProduct) {
+        showStatus("کالا پیدا نشد. فهرست را تازه کن.", true);
+        return;
       }
 
-      setStatus(type, message);
+      const updatedProduct = {
+        ...oldProduct,
+        ...formValues,
+        id: editingId,
+        buy: oldProduct.buy,
+        stock: oldProduct.stock,
+        createdAt: oldProduct.createdAt,
+        active: oldProduct.active !== false,
+        updatedAt: new Date().toISOString()
+      };
 
-    } catch (error) {
-      console.error(error);
+      await updateProduct(updatedProduct);
 
-      setStatus(
-        type,
-        "فاکتور ثبت نشد: " +
-        (error.message || "خطای ناشناخته"),
-        true
-      );
-    } finally {
-      button.disabled = false;
+      resetForm();
+      await refreshRelatedViews();
+
+      showStatus("تغییرات کالا با موفقیت ذخیره شد.");
+
+    } else {
+      const buyCost = Number($("buy").value);
+      const initialStock = Number($("stock").value);
+
+      if (
+        !Number.isFinite(buyCost) ||
+        buyCost < 0 ||
+        !Number.isFinite(initialStock) ||
+        initialStock < 0
+      ) {
+        showStatus(
+          "قیمت خرید و موجودی باید عدد معتبر و غیرمنفی باشند.",
+          true
+        );
+        return;
+      }
+
+      if (
+        initialStock > 0 &&
+        (
+          !window.RahmaniInventory ||
+          typeof window.RahmaniInventory.createPurchase !== "function"
+        )
+      ) {
+        throw new Error(
+          "موتور ثبت موجودی اولیه بارگذاری نشده است."
+        );
+      }
+
+      const now = new Date().toISOString();
+
+      const product = {
+        ...formValues,
+        buy: buyCost,
+        stock: 0,
+        active: true,
+        createdAt: now,
+        updatedAt: now
+      };
+
+      const productId = await saveProduct(product);
+
+      try {
+        if (initialStock > 0) {
+          await window.RahmaniInventory.createPurchase({
+            date: now,
+            invoiceNo: `INIT-${productId}`,
+            note: "موجودی اولیه هنگام ثبت کالا",
+            items: [
+              {
+                productId,
+                quantity: initialStock,
+                unitCost: buyCost
+              }
+            ]
+          });
+        }
+      } catch (purchaseError) {
+        await deleteProduct(productId);
+        throw purchaseError;
+      }
+
+      resetForm();
+      await refreshRelatedViews();
+
+      showStatus("کالا با موفقیت ثبت شد.");
     }
-  }
 
-  async function runButtonAction(action) {
-    try {
-      await action();
-    } catch (error) {
-      console.error(error);
-      alert(
-        "عملیات انجام نشد: " +
-        (error.message || "خطای ناشناخته")
-      );
-    }
-  }
-
-  async function init() {
-    if (!window.RahmaniDB || !window.RahmaniInventory) {
-      throw new Error(
-        "فایل‌های پایگاه داده یا موتور FIFO بارگذاری نشده‌اند."
-      );
-    }
-
-    createSection();
-
-    products = await getProducts();
-
-    addRow("purchase");
-    addRow("sale");
-
-    $("showPurchase").addEventListener("click", () => {
-      runButtonAction(async () => {
-        await refreshProductRows();
-
-        $("purchasePanel").classList.remove("hidden");
-        $("salePanel").classList.add("hidden");
-
-        $("showPurchase").className = "small";
-        $("showSale").className = "small secondary";
-      });
-    });
-
-    $("showSale").addEventListener("click", () => {
-      runButtonAction(async () => {
-        await refreshProductRows();
-
-        $("salePanel").classList.remove("hidden");
-        $("purchasePanel").classList.add("hidden");
-
-        $("showSale").className = "small";
-        $("showPurchase").className = "small secondary";
-      });
-    });
-
-    $("addPurchaseRow").addEventListener("click", () => {
-      runButtonAction(async () => {
-        await refreshProductRows();
-        addRow("purchase");
-      });
-    });
-
-    $("addSaleRow").addEventListener("click", () => {
-      runButtonAction(async () => {
-        await refreshProductRows();
-        addRow("sale");
-      });
-    });
-
-    $("purchaseForm").addEventListener("submit", event => {
-      submitInvoice("purchase", event);
-    });
-
-    $("saleForm").addEventListener("submit", event => {
-      submitInvoice("sale", event);
-    });
-  }
-
-  function showInitError(error) {
+  } catch (error) {
     console.error(error);
 
-    alert(
-      "بخش خرید و فروش بارگذاری نشد: " +
-      (error.message || "خطای ناشناخته")
+    showStatus(
+      "ذخیره اطلاعات انجام نشد: " +
+      (error.message || "خطای ناشناخته"),
+      true
     );
+
+  } finally {
+    saveButton.disabled = false;
+  }
+});
+
+$("cancelEdit").addEventListener("click", resetForm);
+
+$("search").addEventListener("input", () => {
+  render().catch(console.error);
+});
+
+$("activeFilter").addEventListener("click", () => {
+  currentFilter = "active";
+
+  $("activeFilter").className = "small";
+  $("inactiveFilter").className = "small secondary";
+
+  render().catch(console.error);
+});
+
+$("inactiveFilter").addEventListener("click", () => {
+  currentFilter = "inactive";
+
+  $("inactiveFilter").className = "small";
+  $("activeFilter").className = "small secondary";
+
+  render().catch(console.error);
+});
+
+$("backupButton").addEventListener("click", async () => {
+  const status = $("backupStatus");
+
+  try {
+    if (
+      !window.RahmaniBackup ||
+      typeof window.RahmaniBackup.download !== "function"
+    ) {
+      throw new Error(
+        "موتور پشتیبان‌گیری بارگذاری نشده است."
+      );
+    }
+
+    status.textContent = "در حال تهیه نسخه پشتیبان...";
+
+    await window.RahmaniBackup.download();
+
+    status.textContent =
+      "درخواست دریافت نسخه پشتیبان انجام شد.";
+
+  } catch (error) {
+    console.error(error);
+
+    status.textContent =
+      "خطا در تهیه نسخه پشتیبان: " + error.message;
+  }
+});
+
+$("restoreButton").addEventListener("click", async () => {
+  const file = $("restoreFile").files[0];
+  const status = $("backupStatus");
+
+  if (!file) {
+    status.textContent =
+      "ابتدا فایل پشتیبان را انتخاب کن.";
+    return;
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener(
-      "DOMContentLoaded",
-      () => init().catch(showInitError),
-      { once: true }
-    );
-  } else {
-    init().catch(showInitError);
+  if (
+    !window.RahmaniBackup ||
+    typeof window.RahmaniBackup.restore !== "function"
+  ) {
+    status.textContent =
+      "موتور بازیابی پشتیبان بارگذاری نشده است.";
+    return;
+  }
+
+  const confirmed = confirm(
+    "توجه! اطلاعات فعلی فروشگاه با اطلاعات فایل پشتیبان " +
+    "جایگزین می‌شود. آیا از ادامه مطمئن هستی؟"
+  );
+
+  if (!confirmed) return;
+
+  try {
+    status.textContent =
+      "در حال بررسی و بازیابی اطلاعات...";
+
+    if (db) {
+      db.close();
+      db = null;
+    }
+
+    await window.RahmaniBackup.restore(file);
+
+    alert("درخواست بازیابی با موفقیت انجام شد.");
+    location.reload();
+
+  } catch (error) {
+    console.error(error);
+
+    status.textContent =
+      "بازیابی انجام نشد: " +
+      (error.message || "خطای ناشناخته");
+
+    try {
+      db = await openDB();
+    } catch (openError) {
+      console.error(openError);
+    }
+  }
+});
+
+(async () => {
+  try {
+    if (!window.RahmaniDB) {
+      throw new Error("Database module not loaded.");
+    }
+
+    if (!window.RahmaniInventory) {
+      throw new Error("Inventory module not loaded.");
+    }
+
+    db = await openDB();
+
+    await refreshRelatedViews();
+
+    console.log("Rahmani Store database ready.");
+    console.log("Rahmani FIFO inventory engine ready.");
+
+  } catch (error) {
+    console.error(error);
+
+    $("products").textContent =
+      "خطا در بازکردن حافظه برنامه یا بارگذاری موتور انبارداری. " +
+      "فایل‌های برنامه را بررسی کن و صفحه را دوباره بارگذاری کن.";
   }
 })();
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js")
+      .catch(error => console.error(
+        "Service Worker registration failed:",
+        error
+      ));
+  });
+}
+</script>
+
+</body>
+</html>
